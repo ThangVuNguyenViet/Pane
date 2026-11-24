@@ -79,7 +79,7 @@ const PREFERENCE_CONFIG_KEYS = [
   'htmlFileOpenMode', 'enableCommitFooter', 'gitAttributionEnabled', 'autoCheckUpdates',
   'keepAwakeWhileSessionsActive', 'keepAwakeWhilePluggedIn', 'keepAwakeOnBattery', 'backgroundActivity', 'terminalPowerMode',
   'resumePausedOnOpen', 'autoPauseEnabled', 'autoPauseAfterHours', 'chatIdleReleaseMinutes',
-  'retention', 'voiceTranscriptionMode', 'missionControlEnabled', 'notesEnabled', 'todosEnabled',
+  'retention', 'voiceTranscriptionMode', 'missionControlEnabled', 'notesEnabled', 'profilesEnabled', 'todosEnabled',
   'sessionCreationPreferences',
 ] as const satisfies readonly (keyof SetupPreferences)[];
 
@@ -141,6 +141,7 @@ const FIELD_LABELS = {
   voiceTranscriptionMode: 'Voice transcription',
   missionControlEnabled: 'Mission Control',
   notesEnabled: 'Notes',
+  profilesEnabled: 'Profiles',
   todosEnabled: 'To-dos',
   sessionCreationPreferences: 'New Pane defaults',
   auto_rename_sessions_to_pr: 'Rename Panes to their PR',
@@ -514,6 +515,7 @@ const sectionSchemas = {
     voiceTranscriptionMode: boundary.optional(boundary.enumeration('recorded', 'streaming')),
     missionControlEnabled: booleanField,
     notesEnabled: booleanField,
+    profilesEnabled: booleanField,
     todosEnabled: booleanField,
     sessionCreationPreferences: boundary.optional(boundary.object({
       sessionCount: boundary.optional(boundary.number),
