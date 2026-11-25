@@ -1109,7 +1109,9 @@ type WorkspaceEntryKind =
   | 'item.answered'
   | 'session.created'
   | 'session.archived'
-  | 'orchestrator.turn_ended';
+  | 'orchestrator.turn_ended'
+  | 'profile.run_ended'
+  | 'profile.step_changed';
 
 interface WorkspacePanelSummary {
   panelId: string;
@@ -2192,6 +2194,8 @@ const workspaceEntryKindSchema = boundary.enumeration(
   'session.created',
   'session.archived',
   'orchestrator.turn_ended',
+  'profile.run_ended',
+  'profile.step_changed',
 );
 const agentStateSchema = boundary.enumeration('blocked', 'working', 'idle', 'unknown');
 const workspacePanelSummarySchema: BoundarySchema<WorkspacePanelSummary> = boundary.object({
@@ -5188,6 +5192,8 @@ function workspaceLabel(kind: WorkspaceEntryKind): string {
     'session.created': 'SESSION NEW',
     'session.archived': 'SESSION ARCHIVED',
     'orchestrator.turn_ended': 'TURN ENDED',
+    'profile.run_ended': 'PROFILE ENDED',
+    'profile.step_changed': 'PROFILE STEP',
   } satisfies Record<WorkspaceEntryKind, string>;
   return labels[kind];
 }

@@ -21,7 +21,7 @@ import { BROWSER_VERBS, runBrowser } from './browser';
 import { runDevicesAct, runDevicesClose, runDevicesFree, runDevicesList, runDevicesOpen, runDevicesRun, runDevicesScreenshot, runDevicesUsage } from './devices';
 import { runThemeRead, runThemeReset, runThemeSet } from './theme';
 import { runMachineCleanup, runMachineHealth } from './machine';
-import { runProfilesLaunch, runProfilesList, runProfilesRuns, runProfilesShow } from './profiles';
+import { runProfilesLaunch, runProfilesList, runProfilesRuns, runProfilesShow, runProfilesStop } from './profiles';
 import { runAutopilotAnswer, runAutopilotClose, runAutopilotRewrite, runAutopilotStack, runAutopilotStackPush, runAutopilotStatus, runAutopilotWaiting } from './autopilot';
 import { helpText, parseRunpaneArgs, splitWorkspacePassThrough, wantsJsonOutput, type ParsedArgs, type RunpaneCommand } from './commands';
 import { PaneDaemonClientError, resolvePaneDirectory, routeDaemonCallsTo, routedOtherMachine } from './daemonClient';
@@ -376,6 +376,7 @@ const commandHandlers = new Map<string, CommandHandler>(Object.entries({
   'todos wake': async (parsed) => runTodos(parsed),
   'profiles list': async (parsed) => runProfilesList(parsed),
   'profiles show': async (parsed) => runProfilesShow(parsed),
+  'profiles stop': async (parsed) => runProfilesStop(parsed),
   'profiles launch': async (parsed) => runProfilesLaunch(parsed),
   'profiles runs': async (parsed) => runProfilesRuns(parsed),
   'workspace state': async (parsed, _telemetryContext) => {

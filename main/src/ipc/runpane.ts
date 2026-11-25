@@ -59,6 +59,7 @@ import {
   normalizeAgentReport,
   readPanelAgentReport,
 } from '../services/agentReport';
+import { refuseReadyWithQuestion } from '../services/reportQuestionCheck';
 import { workerCard } from '../services/notify/workerContext';
 import { checkNotifyOptions } from './notify';
 import { agentReportOptionFields } from '../services/workspaceJournalSchema';
@@ -348,6 +349,7 @@ const RUNPANE_CHANNELS = [
   'runpane:profiles:show',
   'runpane:profiles:launch',
   'runpane:profiles:runs',
+  'runpane:profiles:stop',
   'runpane:secrets:list',
   'runpane:secrets:set',
   'runpane:secrets:delete',
@@ -2020,6 +2022,7 @@ export function registerRunpaneHandlers(
       // Its buttons take notify's own checks (count, distinct labels, choices or questions).
       checkNotifyOptions(normalized.choices, normalized.questions);
       const report = normalizeAgentReport(normalized, new Date().toISOString());
+      refuseReadyWithQuestion(report.state, report.summary);
       // A profile step's outcome moves its run first: an undeclared one is refused and nothing is recorded.
       if (normalized.outcome !== undefined) {
         // The same codes the CLIs refuse these with before sending.
@@ -5122,6 +5125,8 @@ const workspaceEntryKindSchema = boundary.enumeration(
   'session.created',
   'session.archived',
   'orchestrator.turn_ended',
+  'profile.run_ended',
+  'profile.step_changed',
 );
 
 function parseWorkspaceKinds(value: PaneCommandValue): RunpaneWorkspaceEntryKind[] | undefined {

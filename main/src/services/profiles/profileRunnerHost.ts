@@ -173,7 +173,17 @@ export function startProfileRunner(services: AppServices, registry: PaneCommandR
     changed: () => getPaneEventSink().send('profiles:changed'),
     closeCard: (approvalId, summary) => services.notifyService?.queue.settle(approvalId, summary),
     log,
+    event: ({ kind, run, reason }) => {
+      const entry: Parameters<WorkspaceJournal['append']>[0] = {
+        kind, paneId: run.paneId ?? run.sessionId, paneName: `${run.profile} ${run.prompt}`.slice(0, 60).trim(), sessionId: run.sessionId, source: 'agent', reason,
+      };
+      if (run.wait.kind === 'step' && run.wait.panelId) entry.panelId = run.wait.panelId;
+      journal.append(entry);
+    },
   });
+  // Machine busy holds a run's step; try again as load comes down (a refused start stays held).
+  const retryTimer = setInterval(() => { void runner?.retryHeld().catch((error) => log(`[Profiles] ${String(error)}`)); }, 15_000);
+  retryTimer.unref();
   journal.subscribe((entry) => {
     if (entry.kind !== 'panel.exited' || !entry.panelId) return;
     // node-pty reports signal 0 for a normal exit, which the journal writes as `signal:0`.

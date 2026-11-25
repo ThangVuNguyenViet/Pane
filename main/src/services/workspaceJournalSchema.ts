@@ -61,6 +61,8 @@ const workspaceEntryKindSchema = boundary.enumeration(
   'session.created',
   'session.archived',
   'orchestrator.turn_ended',
+  'profile.run_ended',
+  'profile.step_changed',
 );
 const agentStateSchema = boundary.enumeration('blocked', 'working', 'idle', 'unknown');
 const workspacePanelSummarySchema: BoundarySchema<RunpaneWorkspacePanelSummary> = boundary.object({

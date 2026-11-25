@@ -24,8 +24,8 @@ interface ProfileLaunchRequest {
   commands?: Record<string, string>;
 }
 
-/** What each profiles channel takes: nothing (list, runs), a name (show), or a launch. */
-type ProfilesRequest = Record<string, never> | { name: string } | ProfileLaunchRequest;
+/** What each profiles channel takes: nothing (list, runs), a name (show), a run id (stop), or a launch. */
+type ProfilesRequest = Record<string, never> | { name: string } | { runId: string } | ProfileLaunchRequest;
 
 const problemSchema = boundary.object({ code: boundary.string, message: boundary.string, fix: boundary.string });
 const edgeSchema = boundary.object({ name: boundary.string, to: boundary.string });
@@ -153,6 +153,18 @@ export async function runProfilesRuns(parsed: ParsedArgs): Promise<number> {
   }
   if (view.runs.length === 0) console.log('No profile runs. Start one with `runpane profiles launch <name> --prompt <text> --yes`.');
   for (const run of view.runs) console.log(`${run.id} · ${run.profile} · ${run.state} · step ${run.step}${run.error ? ` · ${run.error}` : ''}${run.attention ? ` · ${run.attention}` : ''}`);
+  return 0;
+}
+
+export async function runProfilesStop(parsed: ParsedArgs): Promise<number> {
+  const runId = parsed.profileName?.trim();
+  if (!runId) {
+    throw new RunpaneError('ERR_PROFILES_RUN_REQUIRED', 'runpane profiles stop needs the run id as its first word. No run was stopped.', 'List run ids with `runpane profiles runs`, then run `runpane profiles stop <run-id>`.');
+  }
+  await confirmMutation(parsed);
+  const { raw, view } = await invokeProfiles(parsed, 'runpane:profiles:stop', { runId }, launchViewSchema);
+  if (parsed.json) printJson(raw);
+  else console.log(`${view.run.id} · ${view.run.profile} · ${view.run.state} · step ${view.run.step}${view.run.error ? ` · ${view.run.error}` : ''}`);
   return 0;
 }
 

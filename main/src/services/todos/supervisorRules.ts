@@ -44,6 +44,12 @@ export interface SupervisorInputs {
   gateAllowsStart: boolean;
   /** The to-do and its sub-to-dos have at least one attachment. */
   hasAttachments: boolean;
+  /**
+   * Work in its Session is being followed by Pane or by a watch: a profile run is running, asking,
+   * paused or held for capacity, or a `runpane watch` waits on the Session. Not stalled: no
+   * reminder or quiet restart (a dead tab is still restarted, and the 40-minute card still comes).
+   */
+  followedWork?: boolean;
 }
 
 export type SupervisorAction =
@@ -86,6 +92,9 @@ export function decideSupervisorAction(inputs: SupervisorInputs): SupervisorActi
   if (cardDue) return { kind: 'card', why: 'ladder' };
 
   if (inputs.orchestratorDown && restartsLeft && quietFor >= 0) return restart('down');
+
+  // Followed work isn't stalled: no reminder or quiet restart while a profile run or a watch has it. The card above still comes at 40 min.
+  if (inputs.followedWork) return { kind: 'none', why: 'followed by a profile run or watch' };
 
   if (quietFor < SUPERVISOR.remind1Ms) {
     if (!inputs.hasAttachments && todo.attachRemindedAt === null && todo.state === 'in_progress' && todo.workMs >= SUPERVISOR.attachReminderWorkMs && canType && machineRemindersLeft) {

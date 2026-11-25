@@ -410,6 +410,17 @@ describe('WorkspaceJournal', () => {
       ]);
     });
 
+    it('says a Session is being watched while a watch waits on it, and for a grace period after', async () => {
+      const { journal } = sessionJournal();
+      expect(journal.isWatchingSession(sessionId)).toBe(false);
+      const waiting = journal.waitAfter(0, { sessionId, kinds: ['agent.ready'] }, 20);
+      expect(journal.isWatchingSession(sessionId, 0)).toBe(true);
+      await waiting;
+      expect(journal.isWatchingSession(sessionId, 60_000)).toBe(true);
+      expect(journal.isWatchingSession(sessionId, 60_000, Date.now() + 120_000)).toBe(false);
+      expect(journal.isWatchingSession('someone-else')).toBe(false);
+    });
+
     it('records associate and detach as pane.associated and pane.detached for the Session', async () => {
       const { journal, members } = sessionJournal();
       const waiting = journal.waitAfter(0, { sessionId, agentsOnly: true }, 1000);

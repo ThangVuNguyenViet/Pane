@@ -17,6 +17,8 @@ interface UpdateCapabilitiesOptions {
   isPackaged: boolean;
   executablePath: string;
   verifySignature?: VerifySignature;
+  /** Built from a fork (buildInfo.json `forkBuild`): upstream's releases are not this build's updates. */
+  forkBuild?: boolean;
 }
 
 function runCommand(file: string, args: string[]): Promise<CommandResult> {
@@ -50,7 +52,9 @@ export async function getUpdateCapabilities({
   isPackaged,
   executablePath,
   verifySignature = verifyDcoupleMacSignature,
+  forkBuild = false,
 }: UpdateCapabilitiesOptions): Promise<UpdateCapabilities> {
+  if (forkBuild && isPackaged) return { mode: 'manual', reason: 'fork-build' };
   if (platform !== 'darwin') {
     return { mode: 'seamless', reason: 'platform-supported' };
   }

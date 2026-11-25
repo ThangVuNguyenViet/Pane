@@ -3468,6 +3468,23 @@ const CONTRACT_SECTION_11 = [
       "profileRunsResult"
     ],
     "localControl": true
+  },
+  {
+    "name": "profiles stop",
+    "summary": "Stop a profile run that is running, asking or paused.",
+    "usage": [
+      "runpane profiles stop <run-id> --yes [--json] [--pane-dir <path>]"
+    ],
+    "mutates": true,
+    "toolsets": [
+      "core",
+      "profiles",
+      "plugin"
+    ],
+    "jsonSchemas": [
+      "profileStopResult"
+    ],
+    "localControl": true
   }
 ] as const;
 
@@ -4963,6 +4980,8 @@ const CONTRACT_SECTION_13 = {
       "(ITEM|ANSWERED <pane-name> pane <pane-id> [panel <panel-id>] <item-id>: <title>), session.created",
       "and session.archived (SESSION NEW|ARCHIVED <name> pane <pane-id> session <session-id>), and",
       "orchestrator.turn_ended (TURN ENDED <session-name> pane <pane-id> panel <panel-id> session <session-id>).",
+      "Profiles' kinds are opt-in too: profile.run_ended (PROFILE ENDED <profile> pane <pane-id> <state>) and",
+      "profile.step_changed (PROFILE STEP <profile> pane <pane-id> [panel <panel-id>] <step>).",
       "",
       "Options:",
       "  --session <id|name>            Watch every Pane in a Session; associate/detach apply live",
@@ -6228,7 +6247,8 @@ const CONTRACT_SECTION_13 = {
       "  runpane profiles list [--json] [--pane-dir <path>]",
       "  runpane profiles show <name> [--yaml] [--json] [--pane-dir <path>]",
       "  runpane profiles launch <name> --prompt <text> [--repo <selector>] [--session <id|name>] [--harness <cli[/model]>] [--agent-harness <agent>=<cli[/model]>]... [--command <cli>=<command>]... --yes [--json] [--pane-dir <path>]",
-      "  runpane profiles runs [--json] [--pane-dir <path>]"
+      "  runpane profiles runs [--json] [--pane-dir <path>]",
+      "  runpane profiles stop <run-id> --yes [--json] [--pane-dir <path>]"
     ],
     "profiles list": [
       "Usage:",
@@ -6290,6 +6310,20 @@ const CONTRACT_SECTION_13 = {
       "Each line: run id, profile, state (running, asking, paused, ended or failed) and step.",
       "",
       "Options:",
+      "  --json                          Print JSON output.",
+      "  --pane-dir <path>               Connect to a specific Pane data directory."
+    ],
+    "profiles stop": [
+      "Usage:",
+      "runpane profiles stop <run-id> --yes [--json] [--pane-dir <path>]",
+      "",
+      "Stop a profile run that is running, asking or paused.",
+      "",
+      "Ends the run where it is and closes its open Approvals card. Its tabs stay open. A run that already ended or failed is returned unchanged.",
+      "",
+      "Options:",
+      "  <run-id>                        The run's id, from runpane profiles runs.",
+      "  --yes                           Confirm the stop.",
       "  --json                          Print JSON output.",
       "  --pane-dir <path>               Connect to a specific Pane data directory."
     ],
@@ -7912,6 +7946,8 @@ const CONTRACT_SECTION_13 = {
       "(ITEM|ANSWERED <pane-name> pane <pane-id> [panel <panel-id>] <item-id>: <title>), session.created",
       "and session.archived (SESSION NEW|ARCHIVED <name> pane <pane-id> session <session-id>), and",
       "orchestrator.turn_ended (TURN ENDED <session-name> pane <pane-id> panel <panel-id> session <session-id>).",
+      "Profiles' kinds are opt-in too: profile.run_ended (PROFILE ENDED <profile> pane <pane-id> <state>) and",
+      "profile.step_changed (PROFILE STEP <profile> pane <pane-id> [panel <panel-id>] <step>).",
       "",
       "Options:",
       "  --session <id|name>            Watch every Pane in a Session; associate/detach apply live",
@@ -9126,7 +9162,8 @@ const CONTRACT_SECTION_13 = {
       "  python -m runpane profiles list [--json] [--pane-dir <path>]",
       "  python -m runpane profiles show <name> [--yaml] [--json] [--pane-dir <path>]",
       "  python -m runpane profiles launch <name> --prompt <text> [--repo <selector>] [--session <id|name>] [--harness <cli[/model]>] [--agent-harness <agent>=<cli[/model]>]... [--command <cli>=<command>]... --yes [--json] [--pane-dir <path>]",
-      "  python -m runpane profiles runs [--json] [--pane-dir <path>]"
+      "  python -m runpane profiles runs [--json] [--pane-dir <path>]",
+      "  python -m runpane profiles stop <run-id> --yes [--json] [--pane-dir <path>]"
     ],
     "profiles list": [
       "Usage:",
@@ -9188,6 +9225,20 @@ const CONTRACT_SECTION_13 = {
       "Each line: run id, profile, state (running, asking, paused, ended or failed) and step.",
       "",
       "Options:",
+      "  --json                          Print JSON output.",
+      "  --pane-dir <path>               Connect to a specific Pane data directory."
+    ],
+    "profiles stop": [
+      "Usage:",
+      "python -m runpane profiles stop <run-id> --yes [--json] [--pane-dir <path>]",
+      "",
+      "Stop a profile run that is running, asking or paused.",
+      "",
+      "Ends the run where it is and closes its open Approvals card. Its tabs stay open. A run that already ended or failed is returned unchanged.",
+      "",
+      "Options:",
+      "  <run-id>                        The run's id, from runpane profiles runs.",
+      "  --yes                           Confirm the stop.",
       "  --json                          Print JSON output.",
       "  --pane-dir <path>               Connect to a specific Pane data directory."
     ],
@@ -10275,7 +10326,7 @@ const CONTRACT_SECTION_14 = {
     "`runpane machine health` shows this machine's disk and memory levels, the Panes using the most memory, leak warnings, and the disk space Pane can free by tier. `runpane machine cleanup --kind <kind>` lists one kind of tier 1 or 2 item (a dry run) and deletes them with `--yes`; tier 3 items are not Pane's, so it refuses them and says how to free them. Agents free disk only through this command, never with rm.",
     "`runpane loops list|create|update|run|pause|resume|delete` manage loops (scheduled tasks): a cron schedule that starts a new Pane in a fresh worktree for each run, or sends a prompt to a Session's agent. Loops are for large recurring jobs and run at most once an hour; for short waits, agents use their harness's own sleep and wake. See [LOOPS.md](LOOPS.md).",
     "`runpane todos create|update|attach|detach|show|list|assign|ask|comment|review|done|drop|archive|start|stop` manage to-dos, the person's list of agent work: each started to-do gets its own Session and orchestrator, and Pane keeps it moving until it is done. Each call records the caller's tab ($PANE_PANEL_ID). Attach plans, mock-ups, designs, PRs, findings and decisions as soon as they exist; ask the requester first with `todos ask`; replies are summaries of at most 2,000 characters; `todos review` needs attachments or `--no-attachments`; an agent marks a top-level to-do done only after the person's Accept or with `--person-said`. `--todo <T-n>` on `notify`, `report` and `agents start` links that card, report or agent to a to-do.",
-    "`runpane profiles list|show|launch|runs` work with Pane profiles: a profile is one YAML file that defines a team of agents and a fixed workflow, and Pane runs a launched profile's workflow itself (see [PROFILES.md](PROFILES.md)). `list` prints each profile in the library with its version, origin (`bundled` or `yours`), whether it is on, and whether it can launch (`launchable`, `no flow` for a profile with no workflow, or `invalid` with its first error); `--json` adds the bundled Agent Farm's state and the person's own Agent Farm profiles. `show <name>` prints its agents, steps and outcomes, and errors (`--yaml` prints the file text only; `--json` carries both as `profile` and `yaml`). `launch <name> --prompt <text> --yes` starts a run and prints it (`run`: id, Session, step, Pane): it runs in `--repo`, else the repo of the Pane the caller's terminal is in (`PANE_SESSION_ID`), else the active repo; in `--session`, else the caller's orchestrated Session (`PANE_ORCHESTRATION_SESSION_ID`), else a new Session. `--harness <cli[/model]>` picks one CLI for every agent, `--agent-harness <agent>=<cli[/model]>` one agent's CLI, and `--command <cli>=<command>` the command that starts a CLI Pane does not know (each repeatable, or one JSON object). A launch without `--prompt` fails with `ERR_PROFILES_PROMPT_REQUIRED`; Pane refuses a profile it cannot launch with `PROFILE_NOT_FOUND`, `PROFILE_NOT_LAUNCHABLE` or `PROFILE_TEAM_ONLY` and a next step. Profiles is off until Settings › Advanced › Profiles turns it on; until then `list`, `show` and `launch` fail with `PROFILES_OFF`, while runs already started keep going and `runs` still lists them. `runs` lists runs with their state (`running`, `asking`, `paused`, `ended`, `failed`) and current step. The MCP tools are `profiles_list`, `profiles_show`, `profiles_launch` and `profiles_runs`, in the `core`, `profiles` and `plugin` toolsets.",
+    "`runpane profiles list|show|launch|runs|stop` work with Pane profiles: a profile is one YAML file that defines a team of agents and a fixed workflow, and Pane runs a launched profile's workflow itself (see [PROFILES.md](PROFILES.md)). `list` prints each profile in the library with its version, origin (`bundled` or `yours`), whether it is on, and whether it can launch (`launchable`, `no flow` for a profile with no workflow, or `invalid` with its first error); `--json` adds the bundled Agent Farm's state and the person's own Agent Farm profiles. `show <name>` prints its agents, steps and outcomes, and errors (`--yaml` prints the file text only; `--json` carries both as `profile` and `yaml`). `launch <name> --prompt <text> --yes` starts a run and prints it (`run`: id, Session, step, Pane): it runs in `--repo`, else the repo of the Pane the caller's terminal is in (`PANE_SESSION_ID`), else the active repo; in `--session`, else the caller's orchestrated Session (`PANE_ORCHESTRATION_SESSION_ID`), else a new Session. `--harness <cli[/model]>` picks one CLI for every agent, `--agent-harness <agent>=<cli[/model]>` one agent's CLI, and `--command <cli>=<command>` the command that starts a CLI Pane does not know (each repeatable, or one JSON object). A launch without `--prompt` fails with `ERR_PROFILES_PROMPT_REQUIRED`; Pane refuses a profile it cannot launch with `PROFILE_NOT_FOUND`, `PROFILE_NOT_LAUNCHABLE` or `PROFILE_TEAM_ONLY` and a next step. Profiles is off until Settings › Advanced › Profiles turns it on; until then `list`, `show` and `launch` fail with `PROFILES_OFF`, while runs already started keep going and `runs` still lists them. `runs` lists runs with their state (`running`, `asking`, `paused`, `ended`, `failed`) and current step. `stop <run-id>` ends a running, asking or paused run: its open Approvals card closes, its tabs stay open, and Pane journals `profile.run_ended`. The MCP tools are `profiles_list`, `profiles_show`, `profiles_launch`, `profiles_runs` and `profiles_stop`, in the `core`, `profiles` and `plugin` toolsets.",
     "`runpane agents start|status|send` finish the three common agent jobs in one call each: start an agent on a task (a new tab in the work's Pane with `--pane <id>`, or a new Pane for new work), check on it, and send it a follow-up.",
     "`runpane report --state ready|blocked|failed|done` is how a worker hands back its result. It stores the latest report on the worker's panel (state, `--pr`, `--head`, up to 16,000 characters of `--summary` or `--summary-file`, and the `--question` a blocked worker needs answered, with its buttons as `--choices` or `--questions` in notify's JSON), journals an opt-in `agent.report` watch event (`REPORT <pane-name> pane <pane-id> panel <panel-id> ready pr#747 fc5dce9`; it skips the `--min-interval` batch), records it as Session activity, and shows it in `agents status`, `panels list`, and `sessions overview` (each panel's own report as `panes[].panels[].report`, with a JSON object summary as `data`, and the Pane's newest as `panes[].report`). Inside a Pane terminal the panel comes from `PANE_SESSION_ID` and `PANE_PANEL_ID`; elsewhere pass `--pane` and `--panel`. It prints how many watches were waiting for the report and received it (`Delivered to 1 waiting watcher.`, `liveWatchers` in JSON). Zero means nobody was waiting right now, not that the report is lost: it stays on the panel, and a named-cursor watch receives it when it next waits.",
     "`runpane report --outcome <name>` ends one step of a Pane profile workflow: it names which of the step's declared outcomes happened (`runpane report --outcome \"plan ready\" --summary-file status.json`) and sends `state: done` with `outcome`. `--state` is then optional and may only be `done` (otherwise `ERR_REPORT_OUTCOME_STATE`), and `--question` is refused (`ERR_REPORT_OUTCOME_QUESTION`): an outcome ends the step, a question would block it. Pane checks the outcome against the step the panel runs and refuses an undeclared one with an error that lists the allowed outcomes.",
@@ -14862,7 +14913,9 @@ const CONTRACT_SECTION_16 = {
           "item.answered",
           "session.created",
           "session.archived",
-          "orchestrator.turn_ended"
+          "orchestrator.turn_ended",
+          "profile.run_ended",
+          "profile.step_changed"
         ]
       },
       "paneId": {
@@ -23908,6 +23961,21 @@ const CONTRACT_SECTION_16 = {
         }
       }
     }
+  },
+  "profileStopResult": {
+    "type": "object",
+    "required": [
+      "ok",
+      "run"
+    ],
+    "properties": {
+      "ok": {
+        "const": true
+      },
+      "run": {
+        "$ref": "#/jsonSchemas/profileRun"
+      }
+    }
   }
 } as const;
 
@@ -27252,7 +27320,7 @@ const CONTRACT_SECTION_17 = {
           "name": "--kinds",
           "required": false,
           "value": "<kind,...>",
-          "description": "Replace the default event kinds: agent.ready, agent.busy, agent.blocked, agent.unknown, agent.idle, pane.created, pane.gone, panel.exited, panel.stopped, panel.paused, panel.unpaused, agent.report, pane.associated, pane.detached, pr.conflicted, pr.checks, pr.merged. Opt-in only, never in a default: agent.report.missing, and Autopilot's item.created, item.answered, session.created, session.archived, orchestrator.turn_ended. Defaults: defaults.watch.follow.kinds under --follow, defaults.watch.untilEvent.kinds under --until-event, every kind for a one-shot read."
+          "description": "Replace the default event kinds: agent.ready, agent.busy, agent.blocked, agent.unknown, agent.idle, pane.created, pane.gone, panel.exited, panel.stopped, panel.paused, panel.unpaused, agent.report, pane.associated, pane.detached, pr.conflicted, pr.checks, pr.merged. Opt-in only, never in a default: agent.report.missing, and Autopilot's item.created, item.answered, session.created, session.archived, orchestrator.turn_ended, and Profiles' profile.run_ended and profile.step_changed. Defaults: defaults.watch.follow.kinds under --follow, defaults.watch.untilEvent.kinds under --until-event, every kind for a one-shot read."
         },
         {
           "name": "--json",
@@ -27387,7 +27455,7 @@ const CONTRACT_SECTION_17 = {
         "Registration returns generation and epoch. Initially arm watch --until-event --since <generation> --epoch <epoch> --pane <id> --json --kinds pr.checks,pr.head,pr.comment,pr.review,pr.closed,pr.merged,pr.conflicted,pr.base_changed,pr.base_deleted,pr.stopped,github.unavailable,github.recovered. Process every NDJSON event, then persist its gen and epoch for the next --since/--epoch; --limit 1 delivers one event per run. Never mix --as with --since/--epoch. On _reset or _dropped, resynchronize GitHub state, then use the control record generation and epoch; replay/baseline records are not new events. No merge or GitHub write is performed.",
         "--follow has one default cadence: READY 3m, BLOCKED 30s, non-urgent batches 10m, IDLE after 10m with backoff, expiry 3h, heartbeats off. Individual duration flags override it. --present and --profile were removed; use --ready-settle, --blocked-settle, and --min-interval for timing overrides.",
         "--until-event delivers matching events immediately without follow settling or batching. A harness that consumes a named follow stream gets its cadence; a process-exit waiter keeps immediate single-event semantics. --follow --since <generation> has no consumer name and bypasses settling and batching. Cadence requires a named follow consumer; --as cannot be combined with numeric --since.",
-        "Autopilot's kinds reach only watches that list them in --kinds (a Session scope alone does not): item.created and item.answered when an approval or question starts or stops waiting on the person (ITEM|ANSWERED <pane-name> pane <pane-id> [panel <panel-id>] <item-id>: <title>; JSON itemId and reason), session.created and session.archived (SESSION NEW|ARCHIVED <name> pane <pane-id> session <session-id>; paneId is the Session's own Pane), and orchestrator.turn_ended when a Session orchestrator goes from working to idle (TURN ENDED ...). Autopilot waits with `runpane watch --as autopilot --kinds item.created,item.answered,session.created,session.archived,orchestrator.turn_ended --until-event --json`."
+        "Autopilot's kinds reach only watches that list them in --kinds (a Session scope alone does not): item.created and item.answered when an approval or question starts or stops waiting on the person (ITEM|ANSWERED <pane-name> pane <pane-id> [panel <panel-id>] <item-id>: <title>; JSON itemId and reason), session.created and session.archived (SESSION NEW|ARCHIVED <name> pane <pane-id> session <session-id>; paneId is the Session's own Pane), and orchestrator.turn_ended when a Session orchestrator goes from working to idle (TURN ENDED ...). Profile runs add profile.run_ended (PROFILE ENDED ...; JSON reason is the final state and any error) and profile.step_changed (PROFILE STEP ...; JSON reason is the step id and its state), also only when listed in --kinds. Autopilot waits with `runpane watch --as autopilot --kinds item.created,item.answered,session.created,session.archived,orchestrator.turn_ended --until-event --json`."
       ]
     },
     "panes git-status": {
@@ -28520,7 +28588,8 @@ const CONTRACT_SECTION_17 = {
         "The output says who received it: \"Delivered to N waiting watcher(s).\" counts watches waiting at that moment (liveWatchers in JSON). With no Session and nobody waiting it adds that the report is stored on the panel (runpane agents status --panel <id>) and that a named-cursor watch (runpane watch --as <name> --kinds agent.report) still receives it when it next waits. Zero is not a failure; the exit code is 0 either way.",
         "With --state blocked and --question, the person sees an answerable card at once; it rings once the orchestrator relays it or after 10 minutes. The answer reaches this tab as `answer: Q-n → <answer> (by you)`. `closed: Q-n (by you)` and `correction: Q-n → <answer> (by you)` lines are the person's word too.",
         "A blocked report's buttons come from --choices or --questions first, then from the `needs_you` block of the status file passed as --summary-file. Invalid --choices or --questions JSON fails with ERR_NOTIFY_INVALID, as notify does. A --question that ends with an option list in brackets (\"(A / B)\" or \"(A (recommended) / B)\") and has no options from either source is refused with ERR_REPORT_PACKED_OPTIONS and nothing is shown; a question with no option list is accepted as an open question. A bracketed unit with a spaced slash (\"(requests / second)\") reads as an option list too; when the question asks for a value, word the unit as prose (\"in requests per second\") or drop the spaces (\"(requests/second)\").",
-        "`--outcome <name>` ends one step of a Pane profile workflow by naming which of the step's declared outcomes happened, such as `runpane report --outcome \"plan ready\" --summary-file status.json`. It sends `state: done` with `outcome`; --state is optional and may only be done (else ERR_REPORT_OUTCOME_STATE), and --question is refused (ERR_REPORT_OUTCOME_QUESTION). Pane checks the outcome against the step the panel runs and refuses one the step does not declare, listing the allowed outcomes."
+        "`--outcome <name>` ends one step of a Pane profile workflow by naming which of the step's declared outcomes happened, such as `runpane report --outcome \"plan ready\" --summary-file status.json`. It sends `state: done` with `outcome`; --state is optional and may only be done (else ERR_REPORT_OUTCOME_STATE), and --question is refused (ERR_REPORT_OUTCOME_QUESTION). Pane checks the outcome against the step the panel runs and refuses one the step does not declare, listing the allowed outcomes. An outcome whose name starts with `needs` hands the run to the owner, so its summary must say what is blocked: an empty summary or one under 5 words is refused with ERR_REPORT_NEEDS_BLOCKER, the run does not move and no card is raised.",
+        "A report with --state ready or done cannot also ask the owner something: a summary with a line starting `Questions for you`, `Open question` or `Decision needed` (outside a `Resolved:` section), or a `needs_you` block with content, is refused with ERR_REPORT_READY_WITH_QUESTION and nothing is recorded. Report it blocked with --question and --choices, or remove the question."
       ]
     },
     "sessions list": {
@@ -30226,6 +30295,45 @@ const CONTRACT_SECTION_17 = {
       ],
       "notes": [
         "A run waits on a step's tab (wait.kind step, with its panelId), a card for the person (wait.kind card), or nothing once it has ended. Read a step's agent with `runpane agents status --panel <panelId>`."
+      ]
+    },
+    "profiles stop": {
+      "name": "profiles stop",
+      "summary": "Stop a profile run that is running, asking or paused.",
+      "details": "Ends a profile run where it is: a running, asking or paused run becomes ended with error \"Stopped by you.\", and its open Approvals card is closed. Its tabs stay open. A run that already ended or failed is returned unchanged. Pane records profile.run_ended in the workspace journal.",
+      "requiresPaneDaemon": true,
+      "mutates": true,
+      "arguments": [
+        {
+          "name": "<run-id>",
+          "required": true,
+          "description": "The run's id, from runpane profiles runs."
+        },
+        {
+          "name": "--yes",
+          "required": false,
+          "description": "Confirm the stop."
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "description": "Print machine-readable output."
+        },
+        {
+          "name": "--pane-dir",
+          "value": "<path>",
+          "required": false,
+          "description": "Connect to a specific Pane data directory."
+        }
+      ],
+      "examples": [
+        "runpane profiles stop 3f2a9c1e-0000-4000-8000-000000000000 --yes --json"
+      ],
+      "jsonSchemas": [
+        "profileStopResult"
+      ],
+      "notes": [
+        "Fails with PROFILE_RUN_MISSING when no run has that id."
       ]
     },
     "notify": {

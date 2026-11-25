@@ -104,6 +104,25 @@ def run_profiles_runs(parsed: Any) -> int:
     return 0
 
 
+def run_profiles_stop(parsed: Any) -> int:
+    run_id = (parsed.profile_name or "").strip()
+    if not run_id:
+        raise RunpaneError(
+            "ERR_PROFILES_RUN_REQUIRED",
+            "runpane profiles stop needs the run id as its first word. No run was stopped.",
+            "List run ids with `runpane profiles runs`, then run `runpane profiles stop <run-id>`.",
+        )
+    confirm_mutation(parsed)
+    result = _invoke(parsed, "runpane:profiles:stop", {"runId": run_id}, "run")
+    run = result["run"]
+    if parsed.json:
+        print_json(result)
+    else:
+        error = f" · {run['error']}" if run.get("error") else ""
+        print(f"{run.get('id')} · {run.get('profile')} · {run.get('state')} · step {run.get('step')}{error}")
+    return 0
+
+
 def _require_profile_name(parsed: Any) -> str:
     name = (parsed.profile_name or "").strip()
     if name:

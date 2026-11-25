@@ -198,7 +198,9 @@ export type RunpaneWorkspaceEntryKind =
   | 'item.answered'
   | 'session.created'
   | 'session.archived'
-  | 'orchestrator.turn_ended';
+  | 'orchestrator.turn_ended'
+  | 'profile.run_ended'
+  | 'profile.step_changed';
 
 /** The PR a `pr.*` entry reports on. */
 export interface RunpaneWorkspacePullRequest {

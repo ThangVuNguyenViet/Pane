@@ -144,6 +144,8 @@ const EXPLICIT_ONLY_KINDS: readonly RunpaneWorkspaceEntryKind[] = [
   'session.created',
   'session.archived',
   'orchestrator.turn_ended',
+  'profile.run_ended',
+  'profile.step_changed',
 ];
 /** Kinds an older build wrote and this one no longer emits; a saved journal skips them instead of failing to load. */
 const RETIRED_KINDS: readonly string[] = ['panel.resumed'];
@@ -207,6 +209,8 @@ export class WorkspaceJournal implements PaneEventSink {
   private readonly readySinceByPanel = new Map<string, number>();
   private readonly exitedPanels = new Set<string>();
   private readonly waiters = new Set<WorkspaceWaiter>();
+  /** Session id → when a watch on it last waited or stopped waiting. */
+  private readonly sessionWatchedAt = new Map<string, number>();
   private readonly listeners = new Set<WorkspaceJournalListener>();
   private readonly agentStatusListeners = new Set<WorkspaceAgentStatusListener>();
   /** Blocked statuses waiting out the debounce before they are journalled. */
@@ -393,7 +397,10 @@ export class WorkspaceJournal implements PaneEventSink {
     }
 
     return new Promise((resolve, reject) => {
+      const noteWatched = () => { if (filter.sessionId) this.sessionWatchedAt.set(filter.sessionId, Date.now()); };
+      noteWatched();
       const cleanup = () => {
+        noteWatched();
         clearTimeout(waiter.timer);
         this.waiters.delete(waiter);
         signal?.removeEventListener('abort', waiter.cancel);
@@ -412,6 +419,17 @@ export class WorkspaceJournal implements PaneEventSink {
       this.waiters.add(waiter);
       signal?.addEventListener('abort', waiter.cancel, { once: true });
     });
+  }
+
+  /**
+   * Whether a `runpane watch` waits on this Session now, or did within `graceMs` (a watch re-arms
+   * between events, so a gap of a moment is not a gap). Lets the To-dos supervisor see that a
+   * worker is being followed.
+   */
+  isWatchingSession(sessionId: string, graceMs = 90_000, now = Date.now()): boolean {
+    if ([...this.waiters].some(waiter => waiter.filter.sessionId === sessionId)) return true;
+    const last = this.sessionWatchedAt.get(sessionId);
+    return last !== undefined && now - last <= graceMs;
   }
 
   send(channel: string, ...args: PaneEventArgument[]): void {

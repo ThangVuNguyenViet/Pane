@@ -329,7 +329,7 @@ const MAX_LOCK_DURATION_MS = 86_400_000;
 const REMOTE_VALUE_FLAGS = new Set<string>(RUNPANE_CONTRACT.flags.remoteValue.map((flag) => flag.name));
 const REMOTE_BOOLEAN_FLAGS = new Set<string>(RUNPANE_CONTRACT.flags.remoteBoolean.map((flag) => flag.name));
 /** The profiles commands that take the profile's name as their first word. */
-const PROFILE_NAME_COMMANDS = new Set(['profiles show', 'profiles launch']);
+const PROFILE_NAME_COMMANDS = new Set(['profiles show', 'profiles launch', 'profiles stop']);
 /** Autopilot's commands that take a waiting item's id as their first word. */
 const AUTOPILOT_ITEM_COMMANDS = new Set(['autopilot answer', 'autopilot close', 'autopilot rewrite']);
 /** Flags only some commands own; on any other they are refused rather than ignored. */

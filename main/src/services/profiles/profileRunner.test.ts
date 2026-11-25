@@ -3,9 +3,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PaneError } from '../../../../shared/paneError';
 import type { Profile } from '../../../../shared/types/profiles';
 import { loadProfiles } from './profileLoader';
-import { ProfileRunner, commandStepLine, profileRunsFolder, type CardOutcome, type ProfileRunnerPorts, type RunCard, type StepTabRequest } from './profileRunner';
+import { ProfileRunner, commandStepLine, profileRunsFolder, type CardOutcome, type ProfileRunEvent, type ProfileRunnerPorts, type RunCard, type StepTabRequest } from './profileRunner';
 
 const FIXTURES = path.join(__dirname, '../../../../shared/profiles/fixtures');
 const temporary: string[] = [];
@@ -108,10 +109,10 @@ describe('ProfileRunner', () => {
     const pane = new FakePane();
     const runner = new ProfileRunner(pane.ports());
     await runner.launch(launchRequest());
-    const asking = await runner.reportOutcome('tab-1', 'needs you', 'Q-1: Include refunded invoices?');
+    const asking = await runner.reportOutcome('tab-1', 'needs you', 'Q-1: Include refunded invoices in the CSV export, yes or no?');
     expect(asking).toMatchObject({ state: 'asking', step: 'answer', wait: { kind: 'card', card: 'ask' } });
     expect(pane.cards[0]).toMatchObject({ ui: 'ask', title: 'Answer the planner\'s question' });
-    expect(pane.cards[0].context).toContain('Q-1: Include refunded invoices?');
+    expect(pane.cards[0].context).toContain('Q-1: Include refunded invoices in the CSV export, yes or no?');
     pane.answer(pane.cards[0], 'Exclude refunds.');
     await settle();
     expect(runner.list()[0]).toMatchObject({ step: 'plan', state: 'running', wait: { panelId: 'tab-2' } });
@@ -129,6 +130,37 @@ describe('ProfileRunner', () => {
     await settle();
     expect(runner.list()[0]).toMatchObject({ step: 'build', wait: { kind: 'step', panelId: 'tab-2' } });
     expect(pane.tabs[1]).toMatchObject({ title: 'implementer · build' });
+  });
+
+  it('refuses a needs outcome whose summary is empty or under 5 words, and raises no card', async () => {
+    for (const summary of [undefined, '', '   ', 'blocked on design']) {
+      const pane = new FakePane();
+      const runner = new ProfileRunner(pane.ports());
+      const run = await runner.launch(launchRequest());
+      await expect(runner.reportOutcome('tab-1', 'needs you', summary)).rejects.toMatchObject({
+        code: 'ERR_REPORT_NEEDS_BLOCKER',
+        message: 'The report says it needs the owner but not what is blocked.',
+        next: 'Put the exact blocker and what must be decided in --summary and report again.',
+      });
+      expect(runner.get(run.id)).toMatchObject({ state: 'running', step: 'plan', wait: { kind: 'step', panelId: 'tab-1' } });
+      expect(pane.cards).toEqual([]);
+    }
+  });
+
+  it('accepts a needs outcome whose summary says what is blocked, and raises its card', async () => {
+    const pane = new FakePane();
+    const runner = new ProfileRunner(pane.ports());
+    await runner.launch(launchRequest());
+    const run = await runner.reportOutcome('tab-1', 'needs you', 'The CSV export needs a column order and the owner must choose ids or numbers.');
+    expect(run).toMatchObject({ state: 'asking' });
+    expect(pane.cards).toHaveLength(1);
+  });
+
+  it('does not hold an outcome that does not start with needs to the summary rule', async () => {
+    const pane = new FakePane();
+    const runner = new ProfileRunner(pane.ports());
+    await runner.launch(launchRequest());
+    await expect(runner.reportOutcome('tab-1', 'plan ready')).resolves.toMatchObject({ state: 'asking' });
   });
 
   it('refuses an undeclared outcome, listing the allowed ones, and the run does not move', async () => {
@@ -298,6 +330,42 @@ describe('ProfileRunner', () => {
     expect(pane.settledCards.get(pane.cards[0].id)).toBe('The run was stopped.');
   });
 
+  it('stops a running run and leaves nothing running; stopping again changes nothing', async () => {
+    const pane = new FakePane();
+    const events: ProfileRunEvent[] = [];
+    const runner = new ProfileRunner({ ...pane.ports(), event: (event) => events.push(event) });
+    const run = await runner.launch(launchRequest());
+    const stopped = await runner.stop(run.id);
+    expect(stopped).toMatchObject({ state: 'ended', error: 'Stopped by you.', wait: { kind: 'none' } });
+    expect(runner.list().filter((candidate) => candidate.state === 'running')).toEqual([]);
+    await runner.stop(run.id);
+    expect(events.filter((event) => event.kind === 'profile.run_ended')).toHaveLength(1);
+    // A report from the stopped step's tab no longer moves it.
+    await expect(runner.reportOutcome('tab-1', 'plan ready')).rejects.toMatchObject({ code: 'PROFILE_RUN_NONE' });
+  });
+
+  it('journals each new step once and the run\'s end once', async () => {
+    const pane = new FakePane();
+    const events: ProfileRunEvent[] = [];
+    const runner = new ProfileRunner({ ...pane.ports(), event: (event) => events.push(event) });
+    const run = await runner.launch(launchRequest());
+    expect(events.map((event) => [event.kind, event.reason])).toEqual([['profile.step_changed', 'plan running']]);
+    await runner.reportOutcome('tab-1', 'plan ready');
+    expect(events.at(-1)).toMatchObject({ kind: 'profile.step_changed', reason: 'approve asking' });
+    await runner.stop(run.id);
+    expect(events.at(-1)).toMatchObject({ kind: 'profile.run_ended', reason: 'ended: Stopped by you.' });
+    expect(events.filter((event) => event.kind === 'profile.run_ended')).toHaveLength(1);
+  });
+
+  it('journals a failed run as ended', async () => {
+    const pane = new FakePane();
+    const events: ProfileRunEvent[] = [];
+    const ports = pane.ports();
+    const runner = new ProfileRunner({ ...ports, event: (event) => events.push(event), startTab: async () => { throw new Error('the repository is gone'); } });
+    await runner.launch(launchRequest());
+    expect(events.at(-1)).toMatchObject({ kind: 'profile.run_ended', reason: 'failed: the repository is gone.' });
+  });
+
   it('resumes every other run when one can\'t resume', async () => {
     const pane = new FakePane();
     const first = new ProfileRunner(pane.ports());
@@ -322,6 +390,41 @@ describe('ProfileRunner', () => {
     const ports = pane.ports();
     const runner = new ProfileRunner({ ...ports, startTab: async () => { throw new Error('the repository is gone'); } });
     expect(await runner.launch(launchRequest())).toMatchObject({ state: 'failed', error: 'the repository is gone.' });
+  });
+
+  it('holds a step the machine is too busy to start, then starts it when capacity returns, instead of failing the run', async () => {
+    const pane = new FakePane();
+    const ports = pane.ports();
+    let busy = true;
+    const runner = new ProfileRunner({ ...ports, startTab: async (request) => {
+      if (busy) throw new PaneError('ERR_MACHINE_BUSY', 'machine_busy: This Mac is busy, so Pane is holding new agents for to-dos. No agent was started.');
+      return ports.startTab(request);
+    } });
+    const run = await runner.launch(launchRequest());
+    expect(run).toMatchObject({ state: 'running', step: 'plan', wait: { kind: 'step', panelId: '' } });
+    expect(run.attention).toContain('Waiting for capacity');
+    expect(pane.tabs).toHaveLength(0);
+    expect(await runner.retryHeld()).toBe(1);
+    expect(runner.get(run.id)).toMatchObject({ state: 'running' });
+    expect(pane.tabs).toHaveLength(0);
+    busy = false;
+    expect(await runner.retryHeld()).toBe(1);
+    const started = runner.get(run.id);
+    expect(started).toMatchObject({ state: 'running', wait: { kind: 'step', panelId: 'tab-1' } });
+    expect(started?.attention).toBeUndefined();
+    expect(pane.tabs).toHaveLength(1);
+    expect(await runner.retryHeld()).toBe(0);
+  });
+
+  it('keeps a held step held across a restart and starts it once', async () => {
+    const pane = new FakePane();
+    const ports = pane.ports();
+    const busy = new ProfileRunner({ ...ports, startTab: async () => { throw new PaneError('ERR_MACHINE_BUSY', 'machine_busy: busy'); } });
+    await busy.launch(launchRequest());
+    const restarted = new ProfileRunner(ports);
+    await restarted.resumeAll();
+    expect(pane.tabs).toHaveLength(1);
+    expect(restarted.list()[0]).toMatchObject({ state: 'running', wait: { kind: 'step', panelId: 'tab-1' } });
   });
 
   it('notes a step whose tab stopped at a prompt, and drops the note once the run moves on', async () => {

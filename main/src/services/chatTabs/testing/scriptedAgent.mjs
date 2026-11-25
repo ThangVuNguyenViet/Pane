@@ -200,7 +200,7 @@ async function prompt({ params, client }) {
       await say(`I'll keep your Sessions moving while you're away. I answer only what a plan or decision already settles, nudge Sessions that stall, and send anything that needs you to your phone.\n\n\`\`\`autopilot-log\n{"at":"10:12","session":"Pane Fixes","kind":"answered","what":"Keep #1215's prompts? -> yes","why":"D-21 in the cover sheet"}\n\`\`\`\n`);
       return { stopReason: 'end_turn' };
     }
-    if (text.startsWith('[Pane · Sentinel check]')) { await say('Checked in: nothing new.'); return { stopReason: 'end_turn' }; }
+
     if (text.startsWith('[Pane · Sentinel off]')) {
       await say(`\`\`\`autopilot-away\n{"summary":{"from":"09:58","to":"12:08"}}\n{"at":"10:12","session":"Pane Fixes","kind":"answered","what":"Keep #1215's prompts? -> yes","why":"D-21 in the cover sheet"}\n{"at":"10:38","session":"Infra","kind":"nudged","what":"orchestrator idle 25 min with a blocked report"}\n\`\`\`\n\nOne thing still needs you: the release question in Pane Fixes.`);
       return { stopReason: 'end_turn' };

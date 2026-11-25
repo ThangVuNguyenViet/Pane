@@ -8,6 +8,7 @@ import { commandExecutor } from '../utils/commandExecutor';
 import { getCurrentWorktreeName } from '../utils/worktreeUtils';
 import { getAppDirectory } from '../utils/appDirectory';
 import { getUpdateCapabilities } from '../utils/updateCapabilities';
+import { isForkBuild } from '../utils/forkBuild';
 import {
   getRestartToUpdateState,
   restartToUpdate,
@@ -72,6 +73,7 @@ export function registerUpdaterHandlers(ipcMain: IpcMain, { app, versionChecker,
       platform: process.platform,
       isPackaged: app.isPackaged,
       executablePath: process.execPath,
+      forkBuild: isForkBuild(),
     }),
   }));
 

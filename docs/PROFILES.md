@@ -153,7 +153,19 @@ A `--harness` or `--agent-harness` CLI Pane doesn't know needs `--command
 <cli>=<command>`, or the launch is refused (`PROFILE_CLI_UNKNOWN`). `profiles
 show` prints each command step's `run:`.
 
-The `pane` MCP server has `profiles_list`, `profiles_show`, `profiles_launch`
-and `profiles_runs` (in the `core` and `profiles` toolsets), with the same JSON;
-`profiles_launch` takes `yes: true`. See
+`runpane profiles stop <run-id> --yes` ends a running, asking or paused run where
+it is: its open Approvals card closes and its tabs stay open.
+
+When the machine is too busy to open a step's tab (`machine_busy`), the run does
+not fail: the step is held ("Waiting for capacity" on the run) and Pane retries
+every 15 seconds until it starts.
+
+Runs write to the workspace journal for `runpane watch --kinds`:
+`profile.step_changed` (`PROFILE STEP ...`, each new step) and
+`profile.run_ended` (`PROFILE ENDED ...`, when a run ends, fails or is stopped).
+To-dos does not nudge a to-do whose Session has an active run or a watch on it.
+
+The `pane` MCP server has `profiles_list`, `profiles_show`, `profiles_launch`,
+`profiles_runs` and `profiles_stop` (in the `core` and `profiles` toolsets), with the same JSON;
+`profiles_launch` and `profiles_stop` take `yes: true`. See
 [RUNPANE_CLI_CONTRACT.md](RUNPANE_CLI_CONTRACT.md).

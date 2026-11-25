@@ -13,9 +13,9 @@ tabs.
 **It drives the conversation (D-146).** Every Autopilot turn ends with the
 next step it is taking or proposing; it never stops at "I'll wait for you".
 While the person hasn't answered, it carries on with what doesn't need them.
-If its agent sits idle for 3 minutes while it runs (not paused, Sentinel off),
-Pane wakes it with a hidden `[Pane · Carry on]` line, at most 3 times in a row
-until the person or an event starts a turn. Pause stops the driving until Go
+Pane never wakes it on an idle timer: it wakes on real events (an item, a
+Session change, a turn ending), its watches and the person's messages, so it
+spends no tokens while nothing happens. Pause holds new stack items until Go
 on; turning Autopilot off stops it. It writes its own
 documents and approvals, passes your questions and instructions to
 orchestrators, and asks orchestrators to `/wrap-up` finished work.
@@ -217,8 +217,8 @@ A toggle in Autopilot's header (desktop and phone) for when you step away.
 Turning it on also starts Autopilot; the sidebar row reads "Sentinel" while it
 is on, and the walk bar says how many Sessions it keeps moving.
 
-- Every 5 minutes, while Autopilot is idle and not paused, Pane wakes it with a
-  `[Pane · Sentinel check]` line (hidden in the chat).
+- Pane sends no periodic check-in line: Sentinel works from the same events and
+  watches as Autopilot, so it checks in when something happens.
 - It answers orchestrators' questions that a plan, a decision or a clear
   recommendation settles, citing the source; works approvals by the rules
   above; nudges a Session that has been quiet 10 minutes with open work (at
@@ -259,7 +259,7 @@ the skill; Pane does not enforce them yet.
 Autopilot follows the Pane-shipped `pane-autopilot` skill
 (`main/src/services/paneChatBundle/skills/pane-autopilot/SKILL.md`). Its
 controls reach it as `[Pane · Start]`, `[Pane · Pause]`, `[Pane · Go on]`,
-`[Pane · Carry on]` and `[Pane · Instructions]` lines. It uses:
+and `[Pane · Instructions]` lines. It uses:
 
 - `runpane autopilot waiting --json`, its queue: every waiting item on every
   machine it can reach, this machine's by Session in sidebar order, with

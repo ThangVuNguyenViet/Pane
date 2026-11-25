@@ -19,6 +19,7 @@ import { checkpointUpdatePanel, checkpointSchema } from '../services/updateConti
 import { readUpdateJournal, writeUpdateJson } from '../../../packages/runpane/src/updateOperation';
 import { getAutoUpdater } from '../autoUpdater';
 import { getUpdateCapabilities } from '../utils/updateCapabilities';
+import { isForkBuild } from '../utils/forkBuild';
 import { MAC_UPDATE_COMMAND } from './updater';
 
 const bootId = randomUUID();
@@ -127,7 +128,7 @@ export function registerUpdateOperationHandlers(services: AppServices, registry:
     if (isRemotePaneCommand()) throw new PaneError('ERR_UPDATE_LOCAL_ONLY', 'In-app update requires a local command on this host. Nothing was changed.', 'Run runpane update through the owning workspace shell.');
     const current = services.app.getVersion();
     if (!services.app.isPackaged) throw new PaneError('ERR_UPDATE_IN_APP_UNAVAILABLE', `In-app update is unsupported in a development build (Pane ${current}). Nothing was changed.`, 'Use a packaged Pane installation.');
-    const capabilities = await getUpdateCapabilities({ platform: process.platform, isPackaged: true, executablePath: process.execPath });
+    const capabilities = await getUpdateCapabilities({ platform: process.platform, isPackaged: true, executablePath: process.execPath, forkBuild: isForkBuild() });
     if (capabilities.mode === 'manual') throw new PaneError('ERR_UPDATE_IN_APP_UNAVAILABLE', `In-app update is unsupported for this copy of Pane ${current} (${capabilities.reason}). Nothing was changed.`, `Run \`${MAC_UPDATE_COMMAND}\` in a terminal.`);
     const updater = getAutoUpdater();
     const check = await updater.checkForUpdates();

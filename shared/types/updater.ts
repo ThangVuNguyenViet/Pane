@@ -6,7 +6,9 @@ export type UpdateModeReason =
   | 'platform-supported'
   | 'development-build'
   | 'trusted-dcouple-signature'
-  | 'untrusted-signature';
+  | 'untrusted-signature'
+  /** Built from a fork: never updates itself from upstream releases. */
+  | 'fork-build';
 
 export interface UpdateCapabilities {
   mode: UpdateMode;

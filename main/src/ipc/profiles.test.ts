@@ -28,6 +28,15 @@ describe('runpane profiles while Profiles is off', () => {
     expect(response).toMatchObject({ success: false, error: expect.stringContaining('Profiles is off') });
   });
 
+  it('still stops a run while Profiles is off, so a run already started can be ended', async () => {
+    await expect(registryWith(false).invoke('runpane:profiles:stop', [{ runId: 'run-1' }])).rejects.toMatchObject({ code: 'PROFILE_RUNNER_NOT_READY' });
+    expect(await registryWith(false).invoke('profiles:stop', ['run-1'])).toMatchObject({ success: false });
+  });
+
+  it('refuses a stop without a run id', async () => {
+    await expect(registryWith(true).invoke('runpane:profiles:stop', [{}])).rejects.toThrow();
+  });
+
   it('still lists runs, so a run already started can be followed', async () => {
     // No runner has started in this test, so reaching it proves the off gate let the call through.
     await expect(registryWith(false).invoke('runpane:profiles:runs', [])).rejects.toMatchObject({ code: 'PROFILE_RUNNER_NOT_READY' });

@@ -36,6 +36,8 @@ export class FakeHost implements TodoHost {
   session(id: string) { return this.sessions.get(id) ?? null; }
   panel(id: string) { return this.panels.get(id) ?? null; }
   projectName() { return 'Pane'; }
+  followedSessions = new Set<string>();
+  isSessionFollowed(sessionId: string) { return this.followedSessions.has(sessionId); }
   isMidTurn(id: string) { return this.midTurn.has(id); }
   async hasUnsentText(id: string) { return this.unsent.has(id); }
   async isPanelDown(id: string) { return this.down.has(id); }

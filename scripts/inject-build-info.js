@@ -31,11 +31,25 @@ try {
   gitCommit = 'unknown';
 }
 
+// A build from a fork must not update itself from upstream releases. PANE_FORK_BUILD=1|0 overrides
+// the check; otherwise it is a fork unless `origin` points at the upstream repository.
+let forkBuild = false;
+try {
+  if (process.env.PANE_FORK_BUILD === '1') forkBuild = true;
+  else if (process.env.PANE_FORK_BUILD !== '0') {
+    const origin = execSync('git remote get-url origin', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
+    forkBuild = !/github\.com[:/]greenfield-inc\/Pane(\.git)?$/iu.test(origin);
+  }
+} catch {
+  forkBuild = false;
+}
+
 // Create build info
 const buildInfo = {
   version: packageJson.version,
   buildDate: buildDate,
   gitCommit: gitCommit,
+  forkBuild: forkBuild,
   buildTimestamp: Date.now(),
   nodeVersion: process.version,
   platform: process.platform,

@@ -2650,6 +2650,10 @@ def format_workspace_entry_line(entry: Dict[str, Any]) -> Optional[str]:
         return f"{workspace_label(kind)} {name} {pane} session {sanitize_watch_value(entry.get('sessionId') or '')}"
     if kind == "orchestrator.turn_ended":
         return f"TURN ENDED {name} {pane}{panel} session {sanitize_watch_value(entry.get('sessionId') or '')}"
+    if kind == "profile.run_ended":
+        return f"PROFILE ENDED {name} {pane} {sanitize_watch_value(entry.get('reason') or '')}".rstrip()
+    if kind == "profile.step_changed":
+        return f"PROFILE STEP {name} {pane}{panel} {sanitize_watch_value(entry.get('reason') or '')}".rstrip()
     return f"{workspace_label(kind)} {name} {pane}{panel}"
 
 
@@ -2736,6 +2740,8 @@ def workspace_label(kind: Any) -> str:
         "session.created": "SESSION NEW",
         "session.archived": "SESSION ARCHIVED",
         "orchestrator.turn_ended": "TURN ENDED",
+        "profile.run_ended": "PROFILE ENDED",
+        "profile.step_changed": "PROFILE STEP",
     }.get(kind, str(kind).upper())
 
 

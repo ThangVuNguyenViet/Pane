@@ -89,10 +89,6 @@ export interface AutopilotPorts {
     /** Asks the person through Notify (so it reaches their phone as a push); resolves with their answer. Aborting withdraws the card. */
     ask(question: NotifyQuestion, signal?: AbortSignal): Promise<NotifyResult>;
   };
-  /** Runs `run` every `ms` until the returned stop is called (tests pass their own clock). */
-  every?: (ms: number, run: () => void) => () => void;
-  /** Runs `run` once after `ms` unless the returned cancel is called first (tests pass their own clock). */
-  after?: (ms: number, run: () => void) => () => void;
   sessions: {
     list(): AutopilotSessionInfo[];
     subscribe(listener: () => void): () => void;
@@ -112,15 +108,7 @@ const TURNED_OFF = { message: 'Autopilot is off.', next: 'Turn it on in Settings
 /** Lines Autopilot's chat tab gets from Pane (Start, Pause, Go on), marked so it knows they come from the controls. */
 const START_MESSAGE = '[Pane · Start] The person pressed Start. Follow the Start steps of the pane-autopilot skill: analyze everything first (every Session, its Panes, workers and PRs, and every waiting item on every machine), plan the order (unblock running work first, then keep active work moving, then propose closing what is stale), group it into a few workstreams with their approvals together, then drive: end every turn with your next step and never wait for the person to tell you what to do.';
 const PAUSE_MESSAGE = '[Pane · Pause] The person paused you. Bring nothing new to the stack until they press Go on. You can still answer their questions.';
-/** Sentinel Mode's defaults (D-93, the planner's, approved with r4). */
-const SENTINEL_CHECK_MS = 5 * 60_000;
-/** D-146: Autopilot drives the conversation. Idle this long while running, Pane wakes it to carry on. */
-const DRIVE_IDLE_MS = 3 * 60_000;
-/** Wake-ups in a row with no turn the person (or an event) started; then it waits for one. */
-const DRIVE_MAX_IN_A_ROW = 3;
-const CARRY_ON_MESSAGE = '[Pane · Carry on] You have been idle for 3 minutes and the person has not answered. Do not wait for them: take the next step that does not need them (check what changed, prepare the next workstream, write up a close-out), then end with your next step. If nothing at all can move without them, say so in one line and name what you will check next.';
 const SENTINEL_ON_MESSAGE = '[Pane · Sentinel on] The person turned on Sentinel Mode and may be away. Follow the Sentinel section of the pane-autopilot skill: keep Sessions moving, answer only what a plan, a decision or a clear recommendation settles, nudge stuck Sessions (at most 2 per Session per hour), send everything else to the person as your own approval, and log every call in docs/away-log.html.';
-const SENTINEL_CHECK_MESSAGE = '[Pane · Sentinel check] Five minutes since the last check: check in on every Session now, as the Sentinel section says.';
 const BACK_MESSAGE = '[Pane · Back] The person opened Autopilot while Sentinel stays on, and your away log has calls they have not seen. Post the While you were away card for the calls since you last showed one (an autopilot-away block), then carry on. Sentinel stays on.';
 const SENTINEL_OFF_MESSAGE = '[Pane · Sentinel off] The person turned Sentinel off and is back: post the While you were away card now (an autopilot-away block), then carry on as usual.';
 const RESTART_QUESTION = { title: 'Sentinel stopped: Pane restarted', on: 'Turn Sentinel back on', off: 'Leave it off' };
@@ -150,13 +138,8 @@ export class AutopilotManager extends EventEmitter {
   private walkSessionId: string | undefined;
   private sentinel = false;
   private sentinelSince: number | undefined;
-  private stopSentinelTimer: (() => void) | undefined;
   /** Sentinel was on when Pane last stopped: initialize() tells the person (D-57). */
   private sentinelWasOn = false;
-  /** D-146: the pending carry-on wake-up, and how many Pane sent in a row. */
-  private cancelDrive: (() => void) | undefined;
-  private carryOnsInARow = 0;
-  private carryOnSent = false;
   /** The away log as the person last saw it (when Sentinel went on, or its last card was asked for): its mtime and size. */
   private seenAwayLog: string | undefined;
   /** The person's instructions as the running agent has them (D-196); undefined while it is stopped. */
@@ -197,10 +180,8 @@ export class AutopilotManager extends EventEmitter {
   private onChatChanged(panelId: string): void {
     if (!this.run || panelId !== panelIdOf(this.run.id) || this.stoppingAgent) return;
     if (this.state === 'stopped') return;
-    if (this.ports.chat.isRunning(panelId)) {
-      this.drive(panelId);
-      return;
-    }
+    // A running agent waits for events, the person's messages and watches; Pane sends it no idle timers.
+    if (this.ports.chat.isRunning(panelId)) return;
     const sentinelWasOn = this.sentinel;
     this.log(`the agent stopped on its own; Autopilot stopped${sentinelWasOn ? ' and Sentinel is off' : ''}`);
     this.setState('stopped');
@@ -209,11 +190,8 @@ export class AutopilotManager extends EventEmitter {
   }
 
   dispose(): void {
-    this.stopDriving();
     this.stopWatchingInstructions?.();
     this.stopWatchingInstructions = undefined;
-    this.stopSentinelTimer?.();
-    this.stopSentinelTimer = undefined;
     for (const off of this.unsubscribe.splice(0)) off();
     this.removeAllListeners();
   }
@@ -239,38 +217,6 @@ export class AutopilotManager extends EventEmitter {
       this.log('Sentinel stopped: Pane restarted');
       if (this.ports.config.autopilotEnabled()) void this.askToStartAgain(RESTART_QUESTION, 'Sentinel Mode was keeping your Sessions moving. Pane restarted, so it stopped, and Autopilot waits for Start.');
     }
-  }
-
-  /**
-   * D-146: while Autopilot runs it never waits for the person to say what's next. When its agent
-   * goes idle, Pane wakes it after a few minutes to carry on with what doesn't need them; after a
-   * few wake-ups in a row it waits for the person or an event. Paused, Sentinel (its own checks)
-   * and stopped don't drive.
-   */
-  private drive(panelId: string): void {
-    this.stopDriving();
-    if (this.state !== 'running' || this.sentinel) return;
-    if (this.ports.chat.isBusy(panelId)) {
-      // A turn Pane didn't start (the person, or an event its watch caught) starts the count over.
-      if (!this.carryOnSent) this.carryOnsInARow = 0;
-      this.carryOnSent = false;
-      return;
-    }
-    if (this.carryOnsInARow >= DRIVE_MAX_IN_A_ROW) return;
-    const after = this.ports.after ?? defaultAfter;
-    this.cancelDrive = after(DRIVE_IDLE_MS, () => {
-      this.cancelDrive = undefined;
-      if (this.state !== 'running' || this.sentinel || this.ports.chat.isBusy(panelId)) return;
-      this.carryOnsInARow += 1;
-      this.carryOnSent = true;
-      this.trySend(panelId, CARRY_ON_MESSAGE);
-      this.log(`carry on (${this.carryOnsInARow} in a row)`);
-    });
-  }
-
-  private stopDriving(): void {
-    this.cancelDrive?.();
-    this.cancelDrive = undefined;
   }
 
   /** Asks the person (it reaches their phone) whether to turn Sentinel back on; yes also starts Autopilot. */
@@ -483,13 +429,10 @@ export class AutopilotManager extends EventEmitter {
       // From Pause, the Sentinel line itself says to carry on; a Go on line too would queue a second turn.
       else if (this.state === 'paused') this.setState('running');
       const run = this.requireRun();
-      this.stopDriving();
       this.sentinel = true;
       this.sentinelSince = this.now();
       this.seenAwayLog = this.awayLogStamp();
       this.trySend(panelIdOf(run.id), SENTINEL_ON_MESSAGE);
-      const every = this.ports.every ?? defaultEvery;
-      this.stopSentinelTimer = every(SENTINEL_CHECK_MS, () => this.sentinelCheck());
       this.log('Sentinel on');
     } else {
       this.endSentinel();
@@ -527,17 +470,7 @@ export class AutopilotManager extends EventEmitter {
     }
   }
 
-  /** Wakes the agent to check in, unless it is mid-turn (the next tick catches up) or paused. */
-  private sentinelCheck(): void {
-    if (!this.sentinel || !this.run || this.state !== 'running') return;
-    const panelId = panelIdOf(this.run.id);
-    if (this.ports.chat.isBusy(panelId)) return;
-    this.trySend(panelId, SENTINEL_CHECK_MESSAGE);
-  }
-
   private endSentinel(): void {
-    this.stopSentinelTimer?.();
-    this.stopSentinelTimer = undefined;
     this.sentinel = false;
     this.sentinelSince = undefined;
     this.seenAwayLog = undefined;
@@ -754,8 +687,6 @@ export class AutopilotManager extends EventEmitter {
       this.stopWatchingInstructions = watch(this.instructionsFile(), () => this.deliverInstructions());
       this.deliverInstructions();
     }
-    if (state !== 'running') this.stopDriving();
-    if (state === 'stopped') this.carryOnsInARow = 0;
     if (state === 'stopped') this.endSentinel();
     this.saveState();
     this.changed();
@@ -806,18 +737,6 @@ export class AutopilotManager extends EventEmitter {
       this.emit('changed', this.snapshot());
     });
   }
-}
-
-function defaultAfter(ms: number, run: () => void): () => void {
-  const timer = setTimeout(run, ms);
-  timer.unref?.();
-  return () => clearTimeout(timer);
-}
-
-function defaultEvery(ms: number, run: () => void): () => void {
-  const timer = setInterval(run, ms);
-  timer.unref?.();
-  return () => clearInterval(timer);
 }
 
 function ownerPaneIdOf(runId: string): string { return `${AUTOPILOT_OWNER_PANE_PREFIX}${runId}`; }

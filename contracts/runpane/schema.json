@@ -1110,7 +1110,8 @@
         "profiles list",
         "profiles show",
         "profiles launch",
-        "profiles runs"
+        "profiles runs",
+        "profiles stop"
       ],
       "properties": {
         "default": {
@@ -1636,6 +1637,9 @@
           "$ref": "#/$defs/helpLines"
         },
         "profiles runs": {
+          "$ref": "#/$defs/helpLines"
+        },
+        "profiles stop": {
           "$ref": "#/$defs/helpLines"
         },
         "sessions pin": {

@@ -16,6 +16,7 @@ import { terminalPanelManager } from '../terminalPanelManager';
 import type { LoadSample, MemoryLevel } from './loadGate';
 import type { CreatedTodoSession, TodoCard, TodoHost, TodoPanelInfo, TodoSessionInfo } from './todoService';
 import { todosEnabled } from './todosFeature';
+import { getProfileRunner } from '../profiles/profileRunnerHost';
 
 const resumeResultSchema = boundary.object({ action: boundary.optional(boundary.string) });
 const screenSchema = boundary.object({ composer: boundary.object({ hasUndeliveredText: boundary.boolean }) });
@@ -94,6 +95,12 @@ export function createTodoHost(services: AppServices, commandRegistry: PaneComma
     panel: panelInfo,
 
     projectName: projectId => services.databaseService.getProject(projectId)?.name ?? null,
+
+    isSessionFollowed(sessionId: string): boolean {
+      if (services.workspaceJournal?.isWatchingSession(sessionId)) return true;
+      try { return getProfileRunner().list().some(run => run.sessionId === sessionId && run.state !== 'ended' && run.state !== 'failed'); }
+      catch { return false; }
+    },
 
     isMidTurn(panelId: string): boolean {
       const panel = panelManager.getPanel(panelId);

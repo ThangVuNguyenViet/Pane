@@ -98,7 +98,7 @@ from .notify import RunpaneError, run_notify
 from .todos_feature import is_todo_command, todos_disabled_error, todos_on, without_todo_lines
 from .pairing_link import run_link
 from .todos import run_todos
-from .profiles import run_profiles_launch, run_profiles_list, run_profiles_runs, run_profiles_show
+from .profiles import run_profiles_launch, run_profiles_list, run_profiles_runs, run_profiles_show, run_profiles_stop
 from .secrets import (
     run_secrets_delete,
     run_secrets_exec,
@@ -223,7 +223,7 @@ FLAG_OWNERS = {
     "--yaml": ("profiles show",),
 }
 # The profiles commands that take the profile's name as their first word.
-PROFILE_NAME_COMMANDS = {"profiles show", "profiles launch"}
+PROFILE_NAME_COMMANDS = {"profiles show", "profiles launch", "profiles stop"}
 HEAD_PATTERN = re.compile(r"[0-9a-fA-F]{7,40}")
 
 
@@ -2061,6 +2061,7 @@ COMMAND_HANDLERS: Dict[str, Callable[[ParsedArgs, WrapperTelemetryContext], int]
     "todos wake": lambda parsed, context: run_todos(parsed),
     "profiles list": lambda parsed, context: run_profiles_list(parsed),
     "profiles show": lambda parsed, context: run_profiles_show(parsed),
+    "profiles stop": lambda parsed, context: run_profiles_stop(parsed),
     "profiles launch": lambda parsed, context: run_profiles_launch(parsed),
     "profiles runs": lambda parsed, context: run_profiles_runs(parsed),
     "panes list": lambda parsed, context: run_panes_list(parsed),

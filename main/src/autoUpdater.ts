@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import type { AppUpdater } from 'electron-updater';
 import { setupTestUpdater } from './test-updater';
 import { getUpdateCapabilities } from './utils/updateCapabilities';
+import { isForkBuild } from './utils/forkBuild';
 import type { ConfigManager } from './services/configManager';
 
 /** How often a running Pane looks for a new build to download in the background. */
@@ -27,6 +28,12 @@ export function setupAutoUpdater({ getMainWindow, configManager, onUpdateDownloa
   // Only setup auto-updater for packaged apps (not development)
   if (!app.isPackaged && !process.env.TEST_UPDATES) {
     console.log('[AutoUpdater] App is not packaged, skipping auto-updater setup');
+    return;
+  }
+
+  // A fork's packaged build never checks or downloads upstream's releases.
+  if (app.isPackaged && process.env.TEST_UPDATES !== 'true' && isForkBuild()) {
+    console.log('[AutoUpdater] Fork build: automatic updates from upstream are off');
     return;
   }
 
@@ -112,6 +119,7 @@ async function startBackgroundDownloads(autoUpdater: AppUpdater, configManager: 
     platform: process.platform,
     isPackaged: app.isPackaged,
     executablePath: process.execPath,
+    forkBuild: isForkBuild(),
   });
   if (!testFeed && capabilities.mode !== 'seamless') {
     console.log(`[AutoUpdater] Background downloads off: update mode is ${capabilities.mode} (${capabilities.reason})`);

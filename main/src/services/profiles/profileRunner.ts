@@ -55,6 +55,39 @@ export type CardOutcome = { answer: string } | { closed: string } | { quitting: 
 /** How many times in a row a run asks again after its card closed unanswered, before it waits for you instead. */
 const ASK_AGAIN_LIMIT = 2;
 
+const HELD_NOTE = 'Waiting for capacity:';
+
+/** A "needs ..." outcome must say what is blocked: at least this many words in the summary. */
+const NEEDS_SUMMARY_MIN_WORDS = 5;
+
+/**
+ * An outcome named `needs ...` (needs you, needs ui, needs architecture) hands the run to the
+ * owner, so its summary has to say what is blocked. Refused before the run moves, so nothing
+ * reaches Approvals and nothing is recorded. Plain word count, no model.
+ */
+export function refuseEmptyNeedsReport(outcome: string, summary: string | undefined): void {
+  if (!/^needs/iu.test(outcome.trim())) return;
+  const words = (summary ?? '').trim().split(/\s+/u).filter(Boolean).length;
+  if (words >= NEEDS_SUMMARY_MIN_WORDS) return;
+  throw new PaneError(
+    'ERR_REPORT_NEEDS_BLOCKER',
+    'The report says it needs the owner but not what is blocked.',
+    'Put the exact blocker and what must be decided in --summary and report again.',
+  );
+}
+
+/** Pane's load gate refused the start: the machine is too loaded for more agents right now. */
+function isMachineBusy(error: Error): boolean {
+  return error instanceof PaneError ? error.code === 'ERR_MACHINE_BUSY' : error.message.startsWith('machine_busy');
+}
+
+/** What a run reports to the workspace journal. `reason` is the step and its state, or the final state and any error. */
+export interface ProfileRunEvent {
+  kind: 'profile.step_changed' | 'profile.run_ended';
+  run: ProfileRun;
+  reason: string;
+}
+
 export interface ProfileRunnerPorts {
   now(): string;
   /** The profile a run follows, as the library loads it now (valid and launchable), or undefined. */
@@ -78,6 +111,8 @@ export interface ProfileRunnerPorts {
   /** Closes a card the run no longer waits on, with what happened instead. */
   closeCard(approvalId: string, summary: string): void;
   log(message: string): void;
+  /** A run's step moved or the run ended: Pane journals it for `runpane watch --kinds profile.step_changed,profile.run_ended`. */
+  event?(event: ProfileRunEvent): void;
   /** A run was saved: the Profiles page reads the runs again. */
   changed?(): void;
 }
@@ -237,6 +272,7 @@ export class ProfileRunner {
       const run = this.runOnTab(panelId);
       if (!run) throw new PaneError('PROFILE_RUN_NONE', 'This tab is not the current step of any profile run, so --outcome has nothing to move.', 'Report with --state instead, or run the profile from Profiles.');
       const profile = this.profileOf(run);
+      refuseEmptyNeedsReport(outcome, summary);
       await this.apply(run.id, profile, reportOutcome(run, profile, panelId, outcome, summary, this.ports.now()));
       return this.mustGet(run.id);
     });
@@ -263,6 +299,26 @@ export class ProfileRunner {
       await this.apply(runId, profile, setOutcome(run, profile, outcome, this.ports.now()));
       return this.mustGet(runId);
     });
+  }
+
+  /** Retries every step held by ERR_MACHINE_BUSY. The host calls it on a timer and when load comes down; a step still refused stays held. */
+  async retryHeld(): Promise<number> {
+    if (this.quitting) return 0;
+    const held = this.list().filter((run) => this.isHeld(run));
+    for (const candidate of held) {
+      await this.serialized(async () => {
+        const run = this.runs.get(candidate.id);
+        if (!run || !this.isHeld(run)) return;
+        const profile = this.profileOf(run);
+        await this.apply(run.id, profile, { run, effect: this.unfinishedEffect(run, profile) });
+      }).catch((error) => this.ports.log(`[Profiles] Run ${candidate.id} could not retry: ${reasonOf(error)}`));
+    }
+    return held.length;
+  }
+
+  /** Whether a run waits for machine capacity to start its step. */
+  isHeld(run: ProfileRun): boolean {
+    return run.state === 'running' && run.wait.kind === 'step' && !run.wait.panelId && run.attention?.startsWith(HELD_NOTE) === true;
   }
 
   /** Ends a run where it is. Its tabs stay open. */
@@ -321,8 +377,26 @@ export class ProfileRunner {
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, `${JSON.stringify(run, null, 2)}\n`);
     fs.renameSync(temporary, file);
+    const before = this.runs.get(run.id);
     this.runs.set(run.id, run);
+    this.announce(before, run);
     this.ports.changed?.();
+  }
+
+  /** One journal event per move: a new current step, or the run's end (ended or failed), once each. */
+  private announce(before: ProfileRun | undefined, run: ProfileRun): void {
+    const over = (candidate: ProfileRun | undefined) => candidate?.state === 'ended' || candidate?.state === 'failed';
+    try {
+      if (over(run)) {
+        if (!over(before)) this.ports.event?.({ kind: 'profile.run_ended', run, reason: `${run.state}${run.error ? `: ${run.error}` : ''}` });
+        return;
+      }
+      if (before?.step !== run.step || before?.state !== run.state) {
+        if (run.step) this.ports.event?.({ kind: 'profile.step_changed', run, reason: `${run.step} ${run.state}` });
+      }
+    } catch (error) {
+      this.ports.log(`[Profiles] Could not journal run ${run.id}: ${reasonOf(error)}`);
+    }
   }
 
   /** Closes the card `before` waited on when `after` no longer waits on it (the run moved another way). */
@@ -344,6 +418,13 @@ export class ProfileRunner {
     try {
       run = await this.perform(run, profile, transition.effect);
     } catch (error) {
+      if (error instanceof Error && isMachineBusy(error) && transition.effect.kind === 'start-step') {
+        // The machine is full: hold the step as not yet started (empty panelId) and retry when capacity returns.
+        run = { ...run, attention: `${HELD_NOTE} ${reasonOf(error)}. Pane starts step ${run.step} when the machine has room.`, updatedAt: this.ports.now() };
+        this.ports.log(`[Profiles] Run ${runId} of ${profile.name} holds at ${run.step}: machine busy.`);
+        this.save(run);
+        return;
+      }
       run = { ...run, state: 'failed', error: `${reasonOf(error)}.`, wait: { kind: 'none' }, updatedAt: this.ports.now() };
       this.ports.log(`[Profiles] Run ${runId} of ${profile.name} failed at ${run.step}: ${reasonOf(error)}`);
     }

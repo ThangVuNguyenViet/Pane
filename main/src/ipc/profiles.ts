@@ -182,5 +182,9 @@ export function registerProfileHandlers(ipcMain: IpcMain, services: AppServices,
     return { ok: true, profile, yaml: readFileSync(profile.file, 'utf8') };
   });
   commandRegistry.register('runpane:profiles:launch', async (value: PaneCommandValue) => ({ ok: true, run: await runpaneLaunch(services, value) }));
+  commandRegistry.register('runpane:profiles:stop', async (value: PaneCommandValue) => {
+    const { runId } = decodeBoundary(value, boundary.object({ runId: boundary.nonEmptyString }));
+    return { ok: true, run: await getProfileRunner().stop(runId) };
+  });
   commandRegistry.register('runpane:profiles:runs', () => ({ ok: true, runs: getProfileRunner().list() }));
 }

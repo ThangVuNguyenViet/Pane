@@ -123,6 +123,7 @@ import { analyticsEnvironment } from './utils/analyticsEnvironment';
 import { getCurrentWorktreeName } from './utils/worktreeUtils';
 import { setupAutoUpdater } from './autoUpdater';
 import { getUpdateCapabilities } from './utils/updateCapabilities';
+import { isForkBuild } from './utils/forkBuild';
 import { UIStateManager } from './services/uiStateManager';
 import { getActiveRemoteHostId } from '../../shared/types/remoteDaemon';
 import { encodeLaunchChatArg } from '../../shared/types/hostNavigation';
@@ -1624,7 +1625,7 @@ if (launchRemoteSetup) {
   // "Update available" in the sidebar instead of "Restart to update".
   process.on('version-update-available', (versionInfo: VersionInfo) => {
     if (!app.isPackaged) return;
-    void getUpdateCapabilities({ platform: process.platform, isPackaged: true, executablePath: process.execPath })
+    void getUpdateCapabilities({ platform: process.platform, isPackaged: true, executablePath: process.execPath, forkBuild: isForkBuild() })
       .then(capabilities => {
         if (capabilities.mode === 'manual') setUpdateAvailable(versionInfo.latest);
       });

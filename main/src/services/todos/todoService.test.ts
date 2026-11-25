@@ -577,6 +577,28 @@ describe('TodoService', () => {
     });
   });
 
+  describe('followed work', () => {
+    it('does not remind a to-do whose Session has an active profile run or watch, and nudges it once that ends', async () => {
+      const todo = await service.create({ title: 'Followed' }, person);
+      host.followedSessions.add('s1');
+      const typed = host.typedInto('s1-orch').length;
+      for (let minute = 0; minute < 35; minute += 1) {
+        now += 60_000;
+        await service.fastTick();
+        await service.supervisorPass();
+      }
+      expect(host.typedInto('s1-orch')).toHaveLength(typed);
+      expect(host.restarted).toEqual([]);
+      host.followedSessions.clear();
+      now += 60_000;
+      await service.fastTick();
+      await service.supervisorPass();
+      await service.flush();
+      expect(service.get(todo.number)?.state).toBe('in_progress');
+      expect(host.typedInto('s1-orch').length + host.restarted.length + host.cards.length + service.detail(todo.number).activity.length).toBeGreaterThan(typed + 1);
+    });
+  });
+
   describe('To-dos off and back on (T-39)', () => {
     it('while off, no tick, wake, supervisor rung or message runs, and launch resume waits', async () => {
       const todo = await service.create({ title: 'Quiet' }, person);

@@ -63,3 +63,19 @@ describe('update capabilities', () => {
     expect(getMacAppBundlePath('/usr/local/bin/pane')).toBeNull();
   });
 });
+
+describe('fork builds', () => {
+  it('stay on the manual path on every platform, and never verify a signature', async () => {
+    const verifySignature = vi.fn(async () => true);
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      await expect(getUpdateCapabilities({
+        platform,
+        isPackaged: true,
+        executablePath: '/Applications/Pane.app/Contents/MacOS/Pane',
+        verifySignature,
+        forkBuild: true,
+      })).resolves.toEqual({ mode: 'manual', reason: 'fork-build' });
+    }
+    expect(verifySignature).not.toHaveBeenCalled();
+  });
+});

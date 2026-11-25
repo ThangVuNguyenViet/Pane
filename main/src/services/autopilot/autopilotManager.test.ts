@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatPanelState } from '../../../../shared/types/chatTab';
 import type { NotifyItem, NotifyResult } from '../../../../shared/types/notify';
 import { AutopilotManager, type AutopilotPorts, type AutopilotSessionInfo } from './autopilotManager';
@@ -24,9 +24,7 @@ interface Fake {
   queued: string[];
   resumed: string[];
   asks: Array<{ title: string; choices: string[]; resolve: (result: NotifyResult) => void; signal?: AbortSignal }>;
-  ticks: Array<{ ms: number; run: () => void }>;
   chatListeners: Array<(panelId: string) => void>;
-  timers: Array<{ ms: number; run: () => void }>;
   watchers: Map<string, () => void>;
 }
 
@@ -34,7 +32,7 @@ let root: string;
 
 function fake(): Fake {
   const f: Fake = {
-    enabled: false, chatTabs: true, owners: new Map(), tabs: new Map(), running: new Set(), sent: [], items: [], notReadYet: new Set(), sessions: [], notifyListeners: [], busy: new Set(), queued: [], resumed: [], asks: [], ticks: [], chatListeners: [], timers: [], watchers: new Map(),
+    enabled: false, chatTabs: true, owners: new Map(), tabs: new Map(), running: new Set(), sent: [], items: [], notReadYet: new Set(), sessions: [], notifyListeners: [], busy: new Set(), queued: [], resumed: [], asks: [], chatListeners: [], watchers: new Map(),
     // SAFETY: the ports close over `f` and are assigned on the next statement, before any use.
     ports: undefined as never,
   };
@@ -67,8 +65,6 @@ function fake(): Fake {
       subscribe: (listener) => { f.notifyListeners.push(listener); return () => undefined; },
       ask: (question, signal) => new Promise<NotifyResult>(resolve => { f.asks.push({ title: question.title, choices: (question.choices ?? []).map(choice => choice.label), resolve, signal }); }),
     },
-    every: (ms, run) => { const tick = { ms, run }; f.ticks.push(tick); return () => { f.ticks.splice(f.ticks.indexOf(tick), 1); }; },
-    after: (ms, run) => { const timer = { ms, run }; f.timers.push(timer); return () => { const at = f.timers.indexOf(timer); if (at >= 0) f.timers.splice(at, 1); }; },
     sessions: { list: () => f.sessions, subscribe: () => () => undefined },
     watchFile: (file, onChange) => { f.watchers.set(file, onChange); return () => { f.watchers.delete(file); }; },
     launch: () => ({ kind: 'agent', mode: 'bypassPermissions' }),
@@ -370,60 +366,42 @@ describe('AutopilotManager: approvals are always the person\'s (D-66)', () => {
   });
 });
 
-describe('AutopilotManager: it keeps driving (D-146)', () => {
-  const carryOns = (f: Fake) => f.sent.filter(message => message.text.startsWith('[Pane · Carry on]'));
+describe('AutopilotManager: it is event-driven, with no idle timers', () => {
   const status = (f: Fake, panelId: string, busy: boolean) => {
     if (busy) f.busy.add(panelId); else f.busy.delete(panelId);
     f.chatListeners.forEach(listener => listener(panelId));
   };
-  const fire = (f: Fake) => { const timer = f.timers.shift(); timer?.run(); return timer; };
+  const controlLines = (f: Fake) => f.sent.filter(message => /^\[Pane · (Carry on|Sentinel check)\]/.test(message.text));
 
-  it('wakes the agent to carry on after it sits idle, at most 3 times in a row without the person', async () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('never wakes an idle agent on a timer, however long it sits idle', async () => {
+    vi.useFakeTimers();
     const f = fake();
     const manager = new AutopilotManager(f.ports);
     await manager.setEnabled(true);
     await manager.start();
     const panelId = manager.snapshot().panelId!;
     status(f, panelId, true);
-    expect(f.timers).toEqual([]);
-    for (let round = 1; round <= 3; round += 1) {
-      status(f, panelId, false);
-      expect(fire(f)?.ms).toBe(3 * 60_000);
-      expect(carryOns(f)).toHaveLength(round);
-      // Its own wake-up starts the next turn: that doesn't count as the person.
-      status(f, panelId, true);
-    }
     status(f, panelId, false);
-    expect(f.timers).toEqual([]);
-    // The person writes (a turn Pane didn't start): it drives again.
-    status(f, panelId, true);
-    status(f, panelId, false);
-    fire(f);
-    expect(carryOns(f)).toHaveLength(4);
+    const sentAfterStart = f.sent.length;
+    vi.advanceTimersByTime(6 * 60 * 60_000);
+    expect(f.sent).toHaveLength(sentAfterStart);
+    expect(controlLines(f)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('does not drive while paused, with Sentinel on (its checks do that), or once off', async () => {
+  it('with Sentinel on, sends no 5-minute check lines either', async () => {
+    vi.useFakeTimers();
     const f = fake();
     const manager = new AutopilotManager(f.ports);
     await manager.setEnabled(true);
-    await manager.start();
-    const panelId = manager.snapshot().panelId!;
-    status(f, panelId, false);
-    expect(f.timers).toHaveLength(1);
-    manager.pause();
-    expect(f.timers).toEqual([]);
-    status(f, panelId, false);
-    expect(f.timers).toEqual([]);
-    manager.goOn();
     await manager.setSentinel(true);
-    status(f, panelId, false);
-    expect(f.timers).toEqual([]);
-    await manager.setSentinel(false);
-    status(f, panelId, false);
-    expect(f.timers).toHaveLength(1);
-    await manager.setEnabled(false);
-    expect(f.timers).toEqual([]);
-    expect(carryOns(f)).toEqual([]);
+    const sent = f.sent.length;
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(f.sent).toHaveLength(sent);
+    expect(controlLines(f)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -481,7 +459,6 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     f.chatListeners.forEach(listener => listener(panelId));
     const snapshot = manager.snapshot();
     expect(snapshot).toMatchObject({ state: 'stopped', sentinel: false });
-    expect(f.ticks).toEqual([]);
     expect(JSON.parse(fs.readFileSync(path.join(snapshot.run!.folder, 'state.json'), 'utf8'))).toMatchObject({ state: 'stopped' });
     expect(JSON.parse(fs.readFileSync(path.join(snapshot.run!.folder, 'state.json'), 'utf8')).sentinel).toBeUndefined();
     expect(f.asks.map(ask => ask.title)).toEqual([expect.stringMatching(/Autopilot stopped/)]);
@@ -513,33 +490,22 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     expect(fs.readFileSync(path.join(manager.snapshot().run!.folder, 'log'), 'utf8')).not.toMatch(/stopped on its own/);
   });
 
-  it('turning Sentinel on starts Autopilot, tells the agent, and checks in every 5 minutes while it is idle', async () => {
+  it('turning Sentinel on starts Autopilot and tells the agent once', async () => {
     const f = fake();
     const manager = new AutopilotManager(f.ports);
     await manager.setEnabled(true);
     const snapshot = await manager.setSentinel(true);
     expect(snapshot).toMatchObject({ state: 'running', sentinel: true });
     expect(f.sent.map(message => message.text.split(']')[0] + ']')).toEqual(['[Pane · Start]', '[Pane · Sentinel on]']);
-    expect(f.ticks.map(tick => tick.ms)).toEqual([5 * 60_000]);
-    f.ticks[0].run();
-    expect(f.sent.at(-1)?.text).toMatch(/^\[Pane · Sentinel check\]/);
-    // A turn still running, or Pause, skips the check instead of queueing behind it.
-    f.busy.add(snapshot.panelId!);
-    f.ticks[0].run();
-    f.busy.clear();
-    manager.pause();
-    f.ticks[0].run();
-    expect(f.sent.filter(message => message.text.startsWith('[Pane · Sentinel check]'))).toHaveLength(1);
   });
 
-  it('turning it off stops the checks and asks for the While you were away card', async () => {
+  it('turning it off asks for the While you were away card', async () => {
     const f = fake();
     const manager = new AutopilotManager(f.ports);
     await manager.setEnabled(true);
     await manager.setSentinel(true);
     const off = await manager.setSentinel(false);
     expect(off.sentinel).toBe(false);
-    expect(f.ticks).toEqual([]);
     expect(f.sent.at(-1)?.text).toMatch(/^\[Pane · Sentinel off\].*While you were away/);
   });
 
@@ -549,7 +515,6 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     await manager.setEnabled(true);
     await manager.setSentinel(true);
     manager.dispose();
-    f.ticks.length = 0;
     const again = new AutopilotManager(f.ports);
     await again.initialize();
     expect(again.snapshot()).toMatchObject({ sentinel: false, state: 'stopped' });
@@ -593,7 +558,6 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     await manager.setEnabled(true);
     await Promise.all([manager.start(), manager.setSentinel(true), manager.start()]);
     expect(f.sent.filter(line => !line.text.startsWith('[Pane · Sentinel')).length).toBe(1);
-    expect(f.ticks.length).toBe(1);
   });
 
   it('turning Autopilot off turns Sentinel off', async () => {
@@ -603,7 +567,6 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     await manager.setSentinel(true);
     await manager.setEnabled(false);
     expect(manager.snapshot().sentinel).toBe(false);
-    expect(f.ticks).toEqual([]);
   });
 
   it('from Pause, turning Sentinel on sends only the Sentinel line (it implies Go on)', async () => {
@@ -623,7 +586,7 @@ describe('AutopilotManager: Sentinel (package 7)', () => {
     const manager = new AutopilotManager(f.ports);
     await manager.setEnabled(true);
     manager.dispose();
-    f.queued = ['[Pane · Sentinel on] The person turned on Sentinel Mode', 'Please check Infra', '[Pane · Sentinel check] Five minutes'];
+    f.queued = ['[Pane · Sentinel on] The person turned on Sentinel Mode', 'Please check Infra', '[Pane · Back] The person is back'];
     const again = new AutopilotManager(f.ports);
     await again.initialize();
     expect(f.queued).toEqual(['Please check Infra']);

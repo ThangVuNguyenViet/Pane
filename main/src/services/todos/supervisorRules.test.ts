@@ -66,6 +66,14 @@ describe('the supervisor ladder', () => {
     expect(decide(15, {}, { lastProgressAt: START + 12 * MIN }).kind).toBe('none');
   });
 
+  it('does not nudge a to-do whose Session has an active profile run or watch, but still restarts a dead tab and raises the 40-minute card', () => {
+    for (const minutes of [11, 21, 31]) expect(decide(minutes, { followedWork: true })).toEqual({ kind: 'none', why: 'followed by a profile run or watch' });
+    expect(decide(15, { followedWork: false })).toEqual({ kind: 'remind', rung: 1 });
+    expect(decide(15, { followedWork: true, orchestratorDown: true })).toEqual({ kind: 'restart', why: 'down' });
+    expect(decide(40, { followedWork: true })).toEqual({ kind: 'card', why: 'ladder' });
+    expect(runLadder(39, { followedWork: true })).toEqual([]);
+  });
+
   it('keeps an accepted to-do moving like an in-progress one', () => {
     expect(decide(15, {}, { state: 'accepted', acceptedAt: START }).kind).toBe('remind');
   });

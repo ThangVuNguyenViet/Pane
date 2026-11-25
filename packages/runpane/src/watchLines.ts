@@ -100,6 +100,8 @@ function formatEntryLine(entry: WatchEntry): string | undefined {
     case 'session.created': return `SESSION NEW ${name} ${pane} session ${sanitizeName(entry.sessionId ?? '')}`;
     case 'session.archived': return `SESSION ARCHIVED ${name} ${pane} session ${sanitizeName(entry.sessionId ?? '')}`;
     case 'orchestrator.turn_ended': return `TURN ENDED ${name} ${pane}${panel} session ${sanitizeName(entry.sessionId ?? '')}`;
+    case 'profile.run_ended': return `PROFILE ENDED ${name} ${pane} ${sanitizeName(entry.reason ?? '')}`.trimEnd();
+    case 'profile.step_changed': return `PROFILE STEP ${name} ${pane}${panel} ${sanitizeName(entry.reason ?? '')}`.trimEnd();
     default: return `UNKNOWN ${name} ${pane}${panel}`;
   }
 }

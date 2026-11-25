@@ -73,6 +73,8 @@ export interface TodoHost {
   projectName(projectId: number): string | null;
   /** The tab's agent is mid-turn now (raw; TodoService settles it). */
   isMidTurn(panelId: string): boolean;
+  /** A profile run of the Session is going, or a `runpane watch` waits on it. */
+  isSessionFollowed?(sessionId: string): boolean;
   hasUnsentText(panelId: string): Promise<boolean>;
   /** The tab's process stopped or its tab is gone. */
   isPanelDown(panelId: string): Promise<boolean>;
@@ -1438,6 +1440,7 @@ export class TodoService extends EventEmitter {
       orchestratorDown: quietFor >= SUPERVISOR.hungMs ? await this.host.isPanelDown(orchestrator) : false,
       externalProgressAt: null, lastRestartAt: this.lastRestartAt.get(todo.number) ?? null,
       machine: this.machineCounts(now), gateAllowsStart: this.gate.allowsStart(), hasAttachments: mayRemindToAttach ? this.attachmentCount(todo) > 0 : true,
+      followedWork: todo.sessionId !== null && (this.host.isSessionFollowed?.(todo.sessionId) ?? false),
     };
     let action = decideSupervisorAction(inputs);
     // Your unsent text is read only when Pane would type: it then waits.
