@@ -1,4 +1,5 @@
-import { CODEX_LOADING_HEADER } from '../agentStatus/manifests';
+import { CODEX_LOADING_HEADER, PI_MANIFEST } from '../agentStatus/manifests';
+import { detectAgentState } from '../agentStatus/manifestEngine';
 import type { CliAgentType } from './agentIdentity';
 
 /** What a terminal screen shows of an agent's input composer. */
@@ -115,7 +116,76 @@ function detectCodexComposer(text: string, layers: ComposerScreenLayers): AgentC
   };
 }
 
-/** The composer of a known agent; agents without composer detection report none. */
+/** A Pi screen whose editor Pane cannot find: unknown counts as unsent, so Pane never types over the person. */
+const PI_COMPOSER_UNKNOWN: AgentComposerState = { isPresent: false, hasUndeliveredText: true };
+// Pi's footer stats row (`0.0%/1.0M (auto)`, `?/128k` before a model is chosen).
+const PI_FOOTER_STATS = /(?:\d+(?:\.\d+)?%|\?)\/\d+(?:\.\d+)?[kMB]?\b/u;
+/** Rows from the bottom where Pi's footer stats row sits, under its cwd row and any extension status rows. */
+const PI_FOOTER_ROWS = 6;
+
+// Pi's editor rules span the row; the top one can carry the working status
+// (`── ⠴ Working ───`) and either a scroll label (`─── ↑ 2 more ───`).
+function isPiRule(line: string): boolean {
+  return /^─.*─$/u.test(line) && (line.match(/─/gu)?.length ?? 0) >= 3;
+}
+
+/** The last Pi rule above row `end`, or -1. */
+function lastRuleBefore(lines: readonly string[], end: number): number {
+  for (let row = end - 1; row >= 0; row -= 1) if (isPiRule(lines[row])) return row;
+  return -1;
+}
+
+/**
+ * The viewport rebuilt from its typed and ghost layers, row for row: Pi draws
+ * its rules and footer dim, so the typed layer alone has no frame to find.
+ */
+function mergedLayerLines(typedText: string, ghostText: string): string[] {
+  const typed = typedText.split(/\r?\n/u);
+  const ghost = ghostText.split(/\r?\n/u);
+  return Array.from({ length: Math.max(typed.length, ghost.length) }, (_, row) => {
+    const typedChars = Array.from(typed[row] ?? '');
+    const ghostChars = Array.from(ghost[row] ?? '');
+    return Array.from({ length: Math.max(typedChars.length, ghostChars.length) }, (_, column) => {
+      const char = typedChars[column] ?? ' ';
+      return char === ' ' ? ghostChars[column] ?? ' ' : char;
+    }).join('').trim();
+  });
+}
+
+/**
+ * Pi draws its editor between two rules, above a footer whose last rows hold
+ * the cwd and the stats row; the slash-command autocomplete list can sit
+ * between the editor and the footer. Pi's own editor has no placeholder; an
+ * extension's editor may draw one dim, which is ghost text. A dialog or
+ * selector in place of the editor (Pi's manifest reads it as blocked), a
+ * startup screen, or a shell is unknown.
+ */
+function detectPiComposer(text: string, layers: ComposerScreenLayers): AgentComposerState {
+  if (detectAgentState(PI_MANIFEST, { screen: text, oscTitle: '', oscProgress: '' }).state === 'blocked') return PI_COMPOSER_UNKNOWN;
+
+  const hasLayers = layers.typedText !== undefined && layers.ghostText !== undefined;
+  const lines = hasLayers ? mergedLayerLines(layers.typedText ?? '', layers.ghostText ?? '') : screenLines(text);
+  const typedLines = hasLayers ? screenLines(layers.typedText ?? '') : lines;
+
+  const nonEmpty = lines.flatMap((line, row) => line ? [row] : []);
+  const footer = nonEmpty.slice(-PI_FOOTER_ROWS).reverse().find(row => PI_FOOTER_STATS.test(lines[row]));
+  if (footer === undefined) return PI_COMPOSER_UNKNOWN;
+  const bottomRule = lastRuleBefore(lines, footer);
+  const topRule = bottomRule < 0 ? -1 : lastRuleBefore(lines, bottomRule);
+  if (topRule < 0) return PI_COMPOSER_UNKNOWN;
+
+  const scrolled = /[↑↓] \d+ more/u.test(lines[topRule]) || /[↑↓] \d+ more/u.test(lines[bottomRule]);
+  const held = typedLines.slice(topRule + 1, bottomRule).some(line => line.length > 0);
+  return withGhostText(
+    { isPresent: true, hasUndeliveredText: scrolled || held },
+    ghostTextOnRows(layers.ghostText, topRule + 1, bottomRule),
+  );
+}
+
+/**
+ * The composer of a known agent; agents without composer detection report none.
+ * Pi reports unknown (not present, text held) when its editor is not on screen.
+ */
 export function detectAgentComposer(
   text: string,
   agentType: CliAgentType | undefined,
@@ -123,6 +193,7 @@ export function detectAgentComposer(
 ): AgentComposerState {
   if (agentType === 'claude') return detectClaudeComposer(text, layers);
   if (agentType === 'codex') return detectCodexComposer(text, layers);
+  if (agentType === PI_MANIFEST.id) return detectPiComposer(text, layers);
   return NO_COMPOSER;
 }
 

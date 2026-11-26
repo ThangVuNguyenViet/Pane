@@ -18,7 +18,8 @@ export function updateContinuation(state: TerminalPanelState, activity: AgentSta
 export function checkpointUpdatePanel(state: TerminalPanelState, activity: AgentState | undefined, sessionCwd?: string) {
   const cwd = state.orchestrationWorkspace || state.cwd || sessionCwd;
   const composer = detectAgentComposer(state.screenText ?? '', state.agentType);
-  const pendingInput = composer.hasUndeliveredText || Boolean((state.initialInput || state.initialInputFile) && !state.initialInputSentAt);
+  // Only a draft on screen: resuming types nothing, so an unreadable composer (Pi's editor off screen) is no reason to hold back.
+  const pendingInput = (composer.isPresent && composer.hasUndeliveredText) || Boolean((state.initialInput || state.initialInputFile) && !state.initialInputSentAt);
   const continuation = updateContinuation(state, activity);
   const safety = pendingInput
     ? { eligible: false, requiresAttention: true, reason: 'Unsubmitted input was saved in the checkpoint; review it manually. No input was replayed.' }

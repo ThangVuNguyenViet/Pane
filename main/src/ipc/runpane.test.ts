@@ -3469,6 +3469,17 @@ describe('runpane IPC handlers', () => {
     expect(terminalPanelManager.writeToTerminal).toHaveBeenCalledWith(terminalPanel.id, 'owed answer\r');
   });
 
+  it('types nothing over a Pi draft, which Enter would send half-typed', async () => {
+    vi.mocked(terminalPanelManager.getTerminalSnapshot).mockReturnValue(terminalSnapshot(piComposer('if you look at the sf matt-pocock profiles workflow, yo'), 'idle', 'pi'));
+    const registry = createRegistry();
+
+    for (const source of ['agent', 'user', undefined] as const) {
+      expect(await registry.invoke('runpane:panels:submit', [{ panelId: terminalPanel.id, input: '[From Pane, To-dos] T-60 was dropped', source }]))
+        .toMatchObject({ ok: false, inputBytes: 0, blocked: { kind: 'agent-prompt' } });
+    }
+    expect(terminalPanelManager.writeToTerminal).not.toHaveBeenCalled();
+  });
+
   it('stages text before submitting an idle Codex composer', async () => {
     vi.useFakeTimers();
     vi.mocked(terminalPanelManager.getTerminalSnapshot)
@@ -10245,6 +10256,17 @@ describe('runpane IPC handlers', () => {
 
       expect(await registry.invoke('runpane:panels:close', [{ panelId: panel.id }]))
         .toMatchObject({ ok: false, refused: { code: 'unsent-input' } });
+    });
+
+    it('refuses a Pi tab with a draft, and one whose editor Pane cannot find', async () => {
+      const panel = panelWith({ state: { isActive: false, customState: { agentType: 'pi', isCliPanel: true } }, openedBy: agentOpened });
+      vi.mocked(terminalPanelManager.getTerminalSnapshot).mockReturnValue(terminalSnapshot(piComposer('half a thought'), 'idle', 'pi'));
+      const { registry, deletePanel } = closeRegistry(panel);
+      expect(await registry.invoke('runpane:panels:close', [{ panelId: panel.id }])).toMatchObject({ ok: false, refused: { code: 'unsent-input' } });
+
+      vi.mocked(terminalPanelManager.getTerminalSnapshot).mockReturnValue(terminalSnapshot('me@mac repo % ', 'idle', 'pi'));
+      expect(await registry.invoke('runpane:panels:close', [{ panelId: panel.id }])).toMatchObject({ ok: false, refused: { code: 'input-unknown' } });
+      expect(deletePanel).not.toHaveBeenCalled();
     });
 
     it('refuses a running terminal whose input Pane cannot read', async () => {

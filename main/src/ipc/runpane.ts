@@ -1866,6 +1866,11 @@ export function registerRunpaneHandlers(
     }
     const stagesComposer = beforeScreen.composer.isPresent && (agentType === 'claude' ||
       agentType === 'codex');
+    // An agent Pane does not stage for takes text and Enter in one write (Pi, say): over the person's
+    // half-typed draft that would send the draft with this text appended. Staging keeps the draft.
+    if (!stagesComposer && beforeScreen.composer.isPresent && beforeScreen.composer.hasUndeliveredText) {
+      return blocked(`The ${agentLabel(agentType ?? '')} composer holds text that was typed but not sent, so Pane typed nothing over it. Send it again once that text is sent or cleared.`);
+    }
     if (stagedInput.length > 0 && stagesComposer && (agentType === 'claude' || agentType === 'codex')) {
       // Claude takes a separately written Enter while it works (it queues
       // the message), so staging never waits for it to be idle.
@@ -2498,7 +2503,8 @@ async function livePanelScreen(panel: ToolPanel): Promise<RunpanePanelScreenResu
 /** Input a person typed that closing or archiving this tab would lose: a composer draft or unsaved editor edits. */
 function panelUnsentInput(panel: ToolPanel, screen: RunpanePanelScreenResult | undefined): RunpanePaneArchiveUnsentInput['kind'] | undefined {
   if (panel.type === 'editor' && isRecord(panel.state.customState) && panel.state.customState.isDirty === true) return 'editor';
-  return screen?.composer.hasUndeliveredText ? 'composer' : undefined;
+  // A composer Pane cannot read (Pi's editor off screen) is not a draft it saw: close reports it as unreadable.
+  return screen?.composer.isPresent && screen.composer.hasUndeliveredText ? 'composer' : undefined;
 }
 
 /**

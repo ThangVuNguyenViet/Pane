@@ -4,7 +4,8 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import { PaneCommandRegistry } from '../daemon/commandRegistry';
 import { remotePaneClientController } from '../daemon/client/remotePaneClient';
-import { followSavedMachines, registerNotifyHandlers, type NotifyMachines, tabTakesText } from './notify';
+import { followSavedMachines, registerNotifyHandlers, type NotifyMachines, tabTakesText, typeIntoLocalTab } from './notify';
+import { terminalPanelManager } from '../services/terminalPanelManager';
 import { PaneError } from '../../../shared/paneError';
 import { boundary, decodeBoundary } from '../../../shared/validation/boundaryDecoder';
 import { ConfigManager } from '../services/configManager';
@@ -915,5 +916,39 @@ describe('tabTakesText', () => {
     expect(tabTakesText(undefined, true)).toBe(false);
     // A shell, a nested shell, ssh or a REPL in the foreground: an agent frame on screen proves nothing.
     expect(tabTakesText('idle', false)).toBe(false);
+  });
+});
+
+describe('typeIntoLocalTab', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  /** An idle agent tab with an agent in the foreground, whose screen reads `composer`. */
+  function idleTab(composer: { isPresent: boolean; hasUndeliveredText: boolean }) {
+    vi.spyOn(panelManager, 'getPanel').mockReturnValue({
+      id: 'tab', sessionId: 'pane', type: 'terminal', title: 'Pi',
+      state: { isActive: true }, metadata: { createdAt: '', lastActiveAt: '', position: 0 },
+    });
+    vi.spyOn(terminalPanelManager, 'getAgentStatus').mockReturnValue('idle');
+    vi.spyOn(terminalPanelManager, 'readForegroundAgent').mockResolvedValue(true);
+    vi.spyOn(terminalPanelManager, 'getForegroundProcess').mockReturnValue({ name: 'pi', isShell: false });
+    const registry = new PaneCommandRegistry();
+    const submitted: PaneCommandValue[] = [];
+    registry.register('runpane:panels:screen', async () => ({ composer }));
+    registry.register('runpane:panels:submit', async request => { submitted.push(request); return { ok: true }; });
+    return { registry, submitted };
+  }
+
+  it('holds the line while the person has a draft in the composer, or Pane cannot read it', async () => {
+    for (const composer of [{ isPresent: true, hasUndeliveredText: true }, { isPresent: false, hasUndeliveredText: true }]) {
+      const { registry, submitted } = idleTab(composer);
+      await expect(typeIntoLocalTab(registry, 'tab', '[From Pane, To-dos] T-60 was dropped')).resolves.toBe('busy');
+      expect(submitted).toEqual([]);
+    }
+  });
+
+  it('types the line into an empty composer', async () => {
+    const { registry, submitted } = idleTab({ isPresent: true, hasUndeliveredText: false });
+    await expect(typeIntoLocalTab(registry, 'tab', 'answer: yes')).resolves.toBe('delivered');
+    expect(submitted).toMatchObject([{ panelId: 'tab', input: 'answer: yes' }]);
   });
 });

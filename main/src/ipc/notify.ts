@@ -371,6 +371,16 @@ function askerPaneGone(database: NotifyServices['databaseService'], item: Notify
   return undefined;
 }
 
+/** Whether a terminal tab's composer holds text the person typed; unknown counts as held. */
+async function composerMayHoldDraft(commandRegistry: PaneCommandRegistry, panelId: string): Promise<boolean> {
+  try {
+    const screen = decodeOptionalBoundary(await commandRegistry.invoke('runpane:panels:screen', [{ panelId }]), boundary.object({ composer: boundary.object({ hasUndeliveredText: boundary.boolean }) }));
+    return screen?.composer.hasUndeliveredText !== false;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Types text into this computer's tab, only at a live agent's prompt: an owed answer, or a to-do's
  * message (D-408). `busy` means try again later.
@@ -388,6 +398,8 @@ export async function typeIntoLocalTab(commandRegistry: PaneCommandRegistry, pan
     // Where Pane can't see what runs in the tab (Windows, WSL, the PTY host), it never types (F-7).
     if (agentInForeground === undefined) return 'unsupported';
     if (!tabTakesText(status, agentInForeground)) return 'busy';
+    // Never over the person's draft: text in the composer, or a composer Pane cannot read, waits.
+    if (await composerMayHoldDraft(commandRegistry, panelId)) return 'busy';
   }
   try {
     const submit = () => commandRegistry.invoke('runpane:panels:submit', [{ panelId, input: text, expectReport: false }]);
