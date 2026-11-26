@@ -1,0 +1,14 @@
+ Update Available                                                               
+ New version 1.6.1 is available. Run pi update                                  
+ Changelog: https://pi.dev/changelog                                            
+────────────────────────────────────────────────────────────────────────────────
+
+                                                                                
+ /mmodel                                                                        
+                                                                                
+
+── ⠴ Working ───────────────────────────────────────────────────────────────────
+                                                                                
+────────────────────────────────────────────────────────────────────────────────
+~/repo (main)
+$0.000 (sub) 2.3%/1.0M (auto)             (claude-code) claude-opus-5-5 • medium

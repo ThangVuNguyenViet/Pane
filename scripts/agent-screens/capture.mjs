@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Records real Claude Code and Codex terminal screens as raw bytes with their timing, for the
+// Records real Claude Code, Codex and Pi terminal screens as raw bytes with their timing, for the
 // Session activity fixtures (main/src/services/agentStatus/__fixtures__/screens). Each scenario
 // runs the real agent in a pseudo-terminal under a throwaway HOME, CODEX_HOME and working folder:
 // Claude signs in through this Mac's keychain (linked read-only into the throwaway HOME, as
@@ -166,8 +166,30 @@ function saveFixture(name, fixture) {
 // Scenarios
 // ---------------------------------------------------------------------------------------------
 
+/** A Pi extension, in the throwaway folder, whose editor shows a dim placeholder while empty. */
+function writePiPlaceholderExtension() {
+  const file = path.join(root, 'pi-placeholder-editor.ts');
+  fs.writeFileSync(file, [
+    'import { CustomEditor } from "@earendil-works/pi-coding-agent";',
+    'class PlaceholderEditor extends CustomEditor {',
+    '  render(width: number): string[] {',
+    '    const lines = super.render(width);',
+    '    if (this.getText() === "" && lines.length >= 3) lines[1] = `${lines[1].replace(/\\s+$/u, "")}\\x1b[2mAsk Pi to do anything\\x1b[22m`;',
+    '    return lines;',
+    '  }',
+    '}',
+    'export default function (pi: { on(event: string, handler: (event: unknown, ctx: { ui: { setEditorComponent(factory: (...args: never[]) => unknown): void } }) => void): void }) {',
+    '  pi.on("session_start", (_event, ctx) => ctx.ui.setEditorComponent((tui, theme, keybindings) => new PlaceholderEditor(tui, theme, keybindings)));',
+    '}',
+    '',
+  ].join('\n'));
+  return file;
+}
+
 const CLAUDE_READY = /❯/;
 const CODEX_READY = /›/;
+// Pi's footer stats row (`0.0%/1.0M (auto)`, or `?/…` before a model is chosen) sits under its composer.
+const PI_READY = /(?:\d+(?:\.\d+)?%|\?)\/\d+(?:\.\d+)?[kMB]?\b/;
 const ENTER = '\r';
 
 // Prompts ask for a reply that never appears in the prompt (the command's output in capitals),
@@ -231,6 +253,28 @@ const scenarios = {
     { mark: 'command-mid', sleep: 15_000 },
     { mark: 'command-late' },
     { wait: /⏺ FINISHED|• FINISHED|^\s*FINISHED\s*$/m, label: 'the reply', timeout: 150_000, mark: 'turn-end', sleep: 5000 },
+  ]),
+  // Pi's composer, no model turn: empty, a half-typed draft, a two-line draft, cleared, the
+  // slash-command autocomplete under a typed `/mod`, then the /settings selector in its place.
+  'pi-composer': () => record('pi-composer', 'pi', 'pi', ['--no-session', '--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-approve'], [
+    { wait: PI_READY, label: 'composer', timeout: 60_000, sleep: 2000 },
+    { markBefore: 'empty', type: 'if you look at the sf matt-pocock profiles workflow, yo', sleep: 1000 },
+    { markBefore: 'draft', write: '\n', type: 'second line of the draft', sleep: 1000 },
+    { markBefore: 'multiline', write: '\x03', sleep: 1000 },
+    { markBefore: 'cleared', type: '/mod', sleep: 1500 },
+    { markBefore: 'autocomplete', write: '\x1b', sleep: 500 },
+    { write: '\x7f\x7f\x7f\x7f', sleep: 500 },
+    { type: '/settings', sleep: 500 },
+    { write: ENTER, sleep: 1500 },
+    { markBefore: 'selector', write: '\x1b', sleep: 1000 },
+  ]),
+  // Pi with an editor extension that draws a dim placeholder in the empty editor, as extension
+  // editors may: the placeholder, then a typed draft in its place.
+  'pi-placeholder': () => record('pi-placeholder', 'pi', 'pi', ['--no-session', '--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-approve', '-e', writePiPlaceholderExtension()], [
+    { wait: PI_READY, label: 'composer', timeout: 60_000, sleep: 2000 },
+    { markBefore: 'placeholder', type: 'ship it', sleep: 1000 },
+    { markBefore: 'draft', write: '\x03', sleep: 1000 },
+    { markBefore: 'cleared' },
   ]),
   // Codex asking to approve a command, then typing into its idle composer.
   'codex-approval-typing': () => record('codex-approval-typing', 'codex', 'codex', ['-a', 'on-request', '-s', 'read-only', '-c', 'model_reasoning_effort="low"'], [

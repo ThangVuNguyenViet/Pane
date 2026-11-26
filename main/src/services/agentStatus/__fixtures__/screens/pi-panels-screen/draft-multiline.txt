@@ -1,0 +1,14 @@
+
+
+────────────────────────────────────────────────────────────────────────────────
+ Update Available                                                               
+ New version 1.6.1 is available. Run pi update                                  
+ Changelog: https://pi.dev/changelog                                            
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+if you look at the sf matt-pocock profiles workflow, yo                         
+second line of the draft                                                        
+────────────────────────────────────────────────────────────────────────────────
+~/repo (main)
+$0.000 (sub) 0.0%/1.0M (auto)             (claude-code) claude-opus-5-5 • medium

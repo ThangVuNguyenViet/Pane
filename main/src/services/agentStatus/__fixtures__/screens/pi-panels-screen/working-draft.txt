@@ -1,0 +1,14 @@
+ regular message instead of running, I'll point that out briefly, note that the 
+ current model is Opus 5.5, and mention that I could check the PI_* environment 
+ variables for the model setting.                                               
+
+ /mmodel isn't a command, so it came through to me as a message. You probably   
+ meant /model, which opens Pi's model picker. Type it again with one "m".       
+                                                                                
+ This session is running Opus 5.5 (claude-opus-5-5).                            
+
+────────────────────────────────────────────────────────────────────────────────
+half a thought while it wor                                                     
+────────────────────────────────────────────────────────────────────────────────
+~/repo (main)
+↑2 ↓184 R6.7k W34k CH16.3% $0.278 (sub) 4.1%/1.0M (auto)  claude-opus-5-5 • medi

@@ -1,0 +1,14 @@
+ Changelog: https://pi.dev/changelog                                            
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+/mod                                                                            
+────────────────────────────────────────────────────────────────────────────────
+→ model                           <provider/model> — Select model (opens selec  
+  scoped-models                   Enable/disable models for Ctrl+P cycling      
+  skill:domain-modeling           [u] Build and sharpen a project's domain mod  
+  skill:principle-model-the-doma  [u] Apply when writing stateful logic, or wh  
+  antigravity.models              [u:npm:pi-antigravity] List Antigravity runt  
+  (1/9)                                                                         
+~/repo (main)
+$0.000 (sub) 0.0%/1.0M (auto)             (claude-code) claude-opus-5-5 • medium

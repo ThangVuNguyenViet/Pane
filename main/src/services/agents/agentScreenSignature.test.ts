@@ -1,5 +1,9 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { claudeFolderTrustKey, detectAgentBackgroundWork, detectAgentComposer, detectAgentFromScreen, screenShowsQueuedMessage } from './agentScreenSignature';
+import { TerminalStateEmulator } from '../terminalStateEmulator';
+import { boundary, decodeBoundary } from '../../../../shared/validation/boundaryDecoder';
 import { CLAUDE_API_ENOTFOUND_SCREEN, CLAUDE_API_SLEEP_SCREEN } from '../agentStatus/__fixtures__/claudeApiErrorScreens';
 
 const rule = '─'.repeat(40);
@@ -222,5 +226,73 @@ describe('claudeFolderTrustKey', () => {
     expect(claudeFolderTrustKey(menu([` ${folder.slice(0, 38)}`, `  ${folder.slice(38)}`], 'Yes'), folder, 40)).toBeUndefined();
     // Rows that do not match the terminal's width cannot be read as one path.
     expect(claudeFolderTrustKey(menu(wrapped, 'Yes'), folder, 80)).toBeUndefined();
+  });
+});
+
+/**
+ * Pi 1.6.0 screens. The replays are raw PTY bytes recorded by scripts/agent-screens/capture.mjs
+ * (pi-composer, pi-placeholder), read through the terminal emulator into the same all, typed and
+ * ghost layers `panels screen` reads. The pi-panels-screen texts are `panels screen` output from a
+ * live Pi tab with this Mac's theme and extensions, which has no layers once saved.
+ */
+describe('detectAgentComposer for Pi', () => {
+  const screens = path.join(__dirname, '..', 'agentStatus', '__fixtures__', 'screens');
+  const fixtureSchema = boundary.object({
+    cols: boundary.number,
+    rows: boundary.number,
+    frames: boundary.array(boundary.object({ t: boundary.number, data: boundary.string })),
+    marks: boundary.array(boundary.object({ t: boundary.number, label: boundary.string })),
+  });
+
+  /** The screen at a recorded mark, as `panels screen` reads a live tab. */
+  async function replayAt(name: string, label: string) {
+    const fixture = decodeBoundary(JSON.parse(readFileSync(path.join(screens, `${name}.json`), 'utf8')), fixtureSchema);
+    const at = fixture.marks.find(mark => mark.label === label)?.t;
+    if (at === undefined) throw new Error(`${name} has no mark ${label}`);
+    const emulator = new TerminalStateEmulator(fixture.cols, fixture.rows);
+    for (const frame of fixture.frames) if (frame.t <= at) emulator.write(frame.data);
+    await emulator.waitForIdle();
+    const screen = {
+      text: emulator.getScreenText(),
+      layers: { typedText: emulator.getScreenText({ cells: 'typed' }), ghostText: emulator.getScreenText({ cells: 'ghost' }) },
+    };
+    emulator.dispose();
+    return detectAgentComposer(screen.text, 'pi', screen.layers);
+  }
+
+  const panelsScreen = (name: string) => readFileSync(path.join(screens, 'pi-panels-screen', `${name}.txt`), 'utf8');
+  const unknown = { isPresent: false, hasUndeliveredText: true };
+
+  it('reads a half-typed draft in the editor as undelivered text', async () => {
+    expect(await replayAt('pi-composer', 'draft')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(await replayAt('pi-composer', 'multiline')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(await replayAt('pi-composer', 'autocomplete')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(detectAgentComposer(panelsScreen('draft'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(detectAgentComposer(panelsScreen('draft-multiline'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(detectAgentComposer(panelsScreen('autocomplete'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: true });
+  });
+
+  it('reads a draft typed while Pi works, under the spinner in the top rule', () => {
+    expect(detectAgentComposer(panelsScreen('working-draft'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: true });
+    expect(detectAgentComposer(panelsScreen('working-empty'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: false });
+  });
+
+  it('reads an empty editor as holding nothing', async () => {
+    expect(await replayAt('pi-composer', 'empty')).toEqual({ isPresent: true, hasUndeliveredText: false });
+    expect(await replayAt('pi-composer', 'cleared')).toEqual({ isPresent: true, hasUndeliveredText: false });
+    expect(detectAgentComposer(panelsScreen('empty'), 'pi')).toEqual({ isPresent: true, hasUndeliveredText: false });
+  });
+
+  it('reads a dim placeholder in the editor as ghost text, not a draft', async () => {
+    expect(await replayAt('pi-placeholder', 'placeholder')).toEqual({ isPresent: true, hasUndeliveredText: false, ghostText: 'Ask Pi to do anything' });
+    expect(await replayAt('pi-placeholder', 'draft')).toEqual({ isPresent: true, hasUndeliveredText: true });
+  });
+
+  it('reports unknown, which counts as unsent, when the editor is not on screen', async () => {
+    // The /settings selector in place of the editor.
+    expect(await replayAt('pi-composer', 'selector')).toEqual(unknown);
+    // Pi's startup before its editor is drawn, and Pi gone back to the shell.
+    expect(detectAgentComposer('', 'pi')).toEqual(unknown);
+    expect(detectAgentComposer('me@mac repo % ', 'pi')).toEqual(unknown);
   });
 });

@@ -1,0 +1,14 @@
+    name contains invalid characters (must be lowercase a-z, 0-9, hyphens only) 
+
+
+────────────────────────────────────────────────────────────────────────────────
+ Update Available                                                               
+ New version 1.6.1 is available. Run pi update                                  
+ Changelog: https://pi.dev/changelog                                            
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+                                                                                
+────────────────────────────────────────────────────────────────────────────────
+~/repo (main)
+$0.000 (sub) 0.0%/1.0M (auto)             (claude-code) claude-opus-5-5 • medium
