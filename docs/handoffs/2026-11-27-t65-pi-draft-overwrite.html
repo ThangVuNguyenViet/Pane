@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>T-65 handoff: Pane stops typing over a Pi draft</title>
+<style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:1.8rem;border-bottom:1px solid #ddd;padding-bottom:.2rem}code,pre{font:13px ui-monospace,Menlo,monospace;background:#f4f4f6;border-radius:4px}code{padding:1px 4px}pre{padding:.7rem;overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f7f7f9}.ok{color:#137333;font-weight:600}.wait{color:#b06000;font-weight:600}</style></head><body>
+<h1>T-65 handoff: Pane stops typing over a half-typed Pi draft</h1>
+<p>Written 2026-11-27. T-65 was accepted by the person and marked done. Nothing is mid-step. The fix is merged to <code>main</code> of the fork <code>ThangVuNguyenViet/Pane</code> (the person's decision, 2026-11-27).</p>
+
+<h2>Done</h2>
+<table><tr><th>Item</th><th>State</th><th>Where</th></tr>
+<tr><td>T-67: Pi composer detection in Pane (test first). Also <code>typeIntoLocalTab</code> and <code>panels submit</code> now hold back while a Pi draft is there</td><td class="ok">Merged to fork main</td><td><code>ThangVuNguyenViet/Pane</code> <code>main</code>; commits <code>bda30168d</code> (failing test) and <code>23377de97</code> (fix), on greenfield-inc <code>9fb1450ab</code></td></tr>
+<tr><td>T-68: Pi-side stopgap guard</td><td class="ok">Installed, checked live</td><td><code>scripts/pi-draft-guard/pane-draft-guard.ts</code>; install with <code>scripts/pi-draft-guard/install.sh</code> (already installed on the old Mac at <code>~/.pi/agent/extensions/</code>)</td></tr>
+<tr><td>Upstream bug report and patch</td><td class="wait">Not filed yet</td><td><code>docs/handoffs/2026-11-27-t65-pi-draft-overwrite-upstream-report.md</code> (patch inline)</td></tr></table>
+
+<h2>In flight</h2>
+<p>None. No PR is open. greenfield-inc/Pane is read-only for this account (<code>READ</code>), so the fix reaches upstream only if its maintainers take the report. The fork's <code>main</code> is now 2 commits ahead of greenfield-inc <code>9fb1450ab</code> and 132 behind greenfield-inc <code>main</code>.</p>
+
+<h2>Blocked, and on whom</h2>
+<ul><li><b>Filing upstream: the person.</b> File the report with greenfield-inc/Pane, or open a PR from <code>ThangVuNguyenViet:main</code>.</li></ul>
+
+<h2>Next 3 steps</h2>
+<ol><li>File the upstream bug report. Most of the patch's 2.9 MB is one generated file, <code>packages/runpane-py/src/runpane/generated_contract.py</code>; maintainers regenerate it with <code>pnpm run generate-runpane-contract</code>.</li>
+<li>On the new machine run <code>scripts/pi-draft-guard/install.sh</code>, then <code>/reload</code> in open Pi tabs.</li>
+<li>When greenfield-inc ships a Pi composer fix, delete <code>~/.pi/agent/extensions/pane-draft-guard.ts</code>.</li></ol>
+
+<h2>Commands to resume</h2>
+<pre>git clone git@github.com:ThangVuNguyenViet/Pane.git &amp;&amp; cd Pane
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm --dir main exec vitest run src/services/agents/agentScreenSignature.test.ts src/ipc/notify.test.ts src/ipc/runpane.test.ts
+scripts/pi-draft-guard/install.sh</pre>
+<p>Checked at merge (2026-11-27): typecheck and lint pass; 798 tests pass across agents, agentStatus, todos, notify, runpane, resourceMonitor and updateContinuation. Native modules need the system Python on this Mac: <code>npm_config_python=/usr/bin/python3</code> (Homebrew Python 3.15's pyexpat is broken), and tests need <code>npm rebuild better-sqlite3-multiple-ciphers</code> (for Node) before vitest. Known failures that are not ours: <code>todoSnooze.test.ts</code> S1/S2 fail on unchanged main too.</p>
+
+<h2>Guard limits</h2>
+<ul><li>Long (over 512 chars) or multi-line Pane messages arrive as a bracketed paste and get past the guard. Only the Pane fix covers them.</li>
+<li>After a restore the cursor sits at the end of the draft. Set <code>PANE_DRAFT_GUARD_LOG=/path</code> to log its decisions.</li></ul>
+
+<h2>Ports and processes</h2>
+<p>No servers or ports. The only processes this Session started were <code>runpane watch</code> waits, and all of them have exited. Both worker tabs are closed. Nothing to stop.</p>
+
+<h2>Files</h2>
+<ul><li>This page: <code>docs/handoffs/2026-11-27-t65-pi-draft-overwrite.html</code>.</li>
+<li>Upstream report: <code>docs/handoffs/2026-11-27-t65-pi-draft-overwrite-upstream-report.md</code>.</li>
+<li>Guard and installer: <code>scripts/pi-draft-guard/</code>.</li>
+<li>Older parked branches <code>wip/pi-composer-guard</code> and <code>wip/pi-composer-guard-handoff</code> are superseded by <code>main</code> and deleted.</li>
+<li>To-dos: T-65, T-67, T-68 (all done).</li></ul>
+
+<h2>Suggested skills</h2>
+<p><code>tdd</code> for any change to the fix; <code>pr</code> if you open the upstream PR; <code>pane-todos</code> for to-do work.</p>
+</body></html>
